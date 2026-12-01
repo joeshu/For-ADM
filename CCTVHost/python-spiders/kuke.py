@@ -21,6 +21,11 @@
   抽取全通（art 诱饵识别、其余线路出直链 m3u8）；但本机出口到各视频
   CDN 全部被挡（ffzy/dytt/jpys 403“当前区域禁止访问”、fengbao 404），
   末端分片无法在本机验证——需手机实测（手机在国内，直连应通）。
+- 2026-12-01 晚真机反馈（App 1.105）：解出的 jpys/ffm 直链在手机上也
+  403（中继只带了 1 个头：Referer 有、User-Agent 无）。修复：播放结果
+  里同时带 User-Agent + Referer（与蜘蛛探活请求同款头）；本机对照实验
+  证明 403 与头无关（ffm 是地域挡、jpys 是 whip 签名与本机轮换出口 IP
+  对不上），所以手机仍须实测确认——头补齐只是去掉一个已知差异。
 """
 import re
 import time
@@ -376,6 +381,12 @@ class Spider(Spider):
             return True
         return False
 
+    def _play_headers(self, play_url):
+        """播放结果附带的头：与蜘蛛探活请求同款（浏览器 UA + 播放页 Referer）。
+        2026-12-01 真机 403 的教训：只带 Referer 时中继向上游的请求没有
+        User-Agent；宿主中继会原样转发这里的头。"""
+        return {"User-Agent": UA, "Referer": play_url}
+
     def playerContent(self, flag, video_id, vip_flags):
         result = {"parse": 0, "url": "", "header": {}}
         token = (video_id or "").strip().rsplit("$", 1)[-1].strip()
@@ -413,7 +424,7 @@ class Spider(Spider):
                 continue  # 已证实的诱饵：分片是图片，不可播
             if time.monotonic() > deadline:
                 result["url"] = cand
-                result["header"] = {"Referer": base + "/"}
+                result["header"] = self._play_headers(play_url)
                 return result
             try:
                 req = urllib.request.Request(
@@ -426,18 +437,18 @@ class Spider(Spider):
                 if decoy is True:
                     continue
                 result["url"] = cand
-                result["header"] = {"Referer": base + "/"}
+                result["header"] = self._play_headers(play_url)
                 return result
             except urllib.error.HTTPError as exc:
                 if exc.code == 404:
                     continue  # 文件已死，试下一个
                 # 403 等：多半是本机出口地域被挡，手机上可能通，照样返回
                 result["url"] = cand
-                result["header"] = {"Referer": base + "/"}
+                result["header"] = self._play_headers(play_url)
                 return result
             except Exception:
                 # 超时/断连：无法判断，照样返回，手机端决定
                 result["url"] = cand
-                result["header"] = {"Referer": base + "/"}
+                result["header"] = self._play_headers(play_url)
                 return result
         return result

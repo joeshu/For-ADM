@@ -7233,6 +7233,69 @@ def _hg_session():
     return ses
 
 
+_HG_DETAIL_API_HOSTS = (
+    "api5-normal-sinfonlinea.fqnovel.com",
+    "api5-normal-sinfonlineb.fqnovel.com",
+)
+_HG_DETAIL_API_PATH = "/reading/bookapi/video_tab/multi_video_detail/v/"
+
+
+def _hg_api_vid_list(sid):
+    """multi_video_detail/v 取全量分集 vid（数字）。
+
+    2026-12-01 上游改版：详情页 seriesDetail.vid_list 只剩 3 个试看集，且 id
+    变成 v1_ 开头的不透明 token（accessible_episode_cnt=3），播放链要求数字 vid，
+    直接用页面的列表会导致全集 HG_E_TOKEN。改走与 guoduo 同款的
+    multi_video_detail/v（v551 签名），返回全量数字 vid。任何失败返回 []，
+    调用方保留页面原列表，绝不抛错。"""
+    try:
+        devices = _working_device_pair()
+        if not isinstance(devices, dict) or not devices.get("device_id"):
+            return []
+        for host in _HG_DETAIL_API_HOSTS:
+            try:
+                values = _v551_profile_values(devices)
+                values.update({"video_series_id": str(sid), "vs_id_type": "1"})
+                url, headers, ticket = _v551_sign_playback_v5(
+                    "https://%s%s" % (host, _HG_DETAIL_API_PATH),
+                    values, None, int(time.time() * 1000))
+                req_headers = dict(headers)
+                req_headers["x-ss-req-ticket"] = str(ticket)
+                req_headers["User-Agent"] = _V551_VIDEO_UA_TMPL % "73932"
+                req_headers["Accept"] = "application/json"
+                r = requests.get(url, headers=req_headers, timeout=12)
+                if int(getattr(r, "status_code", 0) or 0) != 200:
+                    continue
+                j = json.loads((r.content or b"").decode("utf-8", "replace"))
+                detail = (j.get("data") or {}).get("video_detail_data") or {}
+                entry = detail.get(str(sid)) if isinstance(detail, dict) else None
+                if not isinstance(entry, dict):
+                    entry = next((v for v in detail.values() if isinstance(v, dict)), {}) if isinstance(detail, dict) else {}
+                video = entry.get("video_data") or {}
+                rows = []
+                for item in video.get("video_list") or []:
+                    if not isinstance(item, dict):
+                        continue
+                    vid = item.get("vid")
+                    if not vid or not str(vid).isdigit():
+                        continue
+                    try:
+                        idx = int(item.get("vid_index"))
+                    except (TypeError, ValueError):
+                        idx = len(rows) + 1
+                    rows.append((idx, str(vid)))
+                rows.sort(key=lambda t: t[0])
+                vids = [v for _, v in rows]
+                if vids:
+                    _hg_diag("ok", "detail/api_vids", sid=sid, n=len(vids), host=host)
+                    return vids
+            except Exception:
+                continue
+    except Exception:
+        pass
+    return []
+
+
 def _hg_fetch_sd(sid, timeout=8):
     """单次请求拉详情（不重试），失败返回 {}。"""
     started = time.time()
@@ -7410,6 +7473,13 @@ def _hg_sd(sid):
         _HG_SEASON_CACHE[key] = (time.time() - 240, sd)   # 失败短缓存 60 秒
         _trim_store(_HG_SEASON_CACHE, cap=256)
         return sd
+    # 2026-12-01：页面 vid_list 只剩 3 个 v1_ 试看 token 时，用 multi_video_detail/v
+    # 补全量数字 vid（播放链要求数字 vid）；API 失败则保留页面原列表。
+    vids = [str(v) for v in (sd.get("vid_list") or [])]
+    if not any(v.isdigit() for v in vids):
+        api_vids = _hg_api_vid_list(sid)
+        if api_vids:
+            sd["vid_list"] = api_vids
     _HG_SEASON_CACHE[key] = (time.time(), sd)
     _trim_store(_HG_SEASON_CACHE, cap=256)
     return sd

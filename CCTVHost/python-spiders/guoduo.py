@@ -11,20 +11,30 @@ fqnovel 域名上均返回 HTTP 404，已废弃；其公开 Gorgon 0408 签名�
 v5 签名（74532/7.4.5.32 画像 + medusa f21=312）与取流链路：签名、设备
 注册、CENC 解密、本地解密服务代码均由 hongguo.py 移植（551 v3 回退已死，
 移植时已删），只换了目录层：
-- 搜索：GET /reading/bookapi/search/page/v/（platform=="1" 才是短剧，"2" 是小说）
+- 搜索：GET /reading/bookapi/search/page/v/（platform 只分小说平台，"1"/"2"
+  都可能返回小说；短剧与小说的唯一区分在详情 video_data.content_type /
+  video_platform：真短剧 1004/3，小说衍生 1/0）
 - 剧集：GET /reading/bookapi/video_tab/multi_video_detail/v/?video_series_id=&vs_id_type=1
 - 简介：GET /reading/bookapi/detail/v/?book_id=（可选补充）
 - 分类：GET /reading/bookapi/new_category/video/info/v/
 - 播放：preload/v1 POST 主路 → video_tab V5 GET → player/v1 → 单集 video_model/v1
   （与 hongguo.py _signed_model 相同；仅 1080p 为 bytevc1/HEVC 可解，
   其余档位为 bytevc2 私有编码，已排除）
+- 小说衍生剧（r2）：content_type=1 / video_platform=0 的剧，其“分集”实为小说
+  章节 item id（首章 id 即第 1 集 vid），播放服务在全部 4 条取流链路上均回
+  101000 服务异常 / 101114 PACK_SERVICE_ERROR，无任何视频模型；改版端点
+  （video_detail/v1/v5、multi_video_detail、album get_video_list）2026-12-01
+  实测在全部 fqnovel 域名上均 404 已死，参数穷举（video_platform、map key、
+  device_level、dr_scene、source、content_type、host）亦无一路回模型。
+  此类剧详情照常出分集但标注“小说衍生，暂无视频源”，点播直接以
+  provider_content_unsupported 快速失败，不再空转 4 条链路约 13 秒。
 - 加密：全部档位 CENC（cenc-aes-ctr，spade_a）；直链本身播不了，须经
   本地解密（ffmpeg 或纯 Python AES-CTR）后由 127.0.0.1 解密服务或
   宿主 localProxy（cenc://）交付；失败返回 parse=0 空链接，永不 parse=1。
 首页无原生短剧推荐流（书城首页是小说，本机已核对）：首页用三个热门题材词
 （重生/总裁/穿越）并行搜索取短剧作推荐；分类用分类名作关键词搜索。
 """
-VERSION = '1.0.0-cctvhost-guoduo-r1'
+VERSION = '1.0.1-cctvhost-guoduo-r2'
 ORIGIN = 'https://reading.snssdk.com'
 from base.spider import Spider
 
@@ -2861,7 +2871,25 @@ def _series_episodes(book_id):
     return {'title': video.get('series_title') or '',
             'intro': video.get('series_intro') or '',
             'cover': video.get('series_cover') or '',
-            'count': len(episodes), 'episodes': episodes}
+            'count': len(episodes), 'episodes': episodes,
+            'content_type': video.get('content_type'),
+            'video_platform': video.get('video_platform')}
+
+
+def _is_novel_series(series):
+    """小说衍生剧：目录 content_type=1 / video_platform=0（其“分集”实为小说章节
+    item id，播放服务无该类视频模型）；真短剧 content_type=1004 /
+    video_platform=3。未知类型一律按可播处理，走正常取流链路。"""
+    if not isinstance(series, dict):
+        return False
+    try:
+        if series.get('content_type') is not None and int(series['content_type']) == 1:
+            return True
+        if series.get('video_platform') is not None and int(series['video_platform']) == 0:
+            return True
+    except (TypeError, ValueError):
+        return False
+    return False
 
 
 def _book_detail(book_id):
@@ -3024,12 +3052,14 @@ class Spider(Spider):
         enrich = _book_detail(cid)
         play_url = '#'.join('%s$%s~%s' % (ep['title'], cid, ep['vid'])
                             for ep in series['episodes'])
+        novel = _is_novel_series(series)
         vod = {
             'vod_id': cid,
             'vod_name': series.get('title') or enrich.get('name') or '',
             'vod_pic': series.get('cover') or enrich.get('pic') or '',
             'vod_content': (series.get('intro') or enrich.get('abstract') or '')[:1000],
-            'vod_remarks': '共%d集' % len(series['episodes']),
+            'vod_remarks': ('共%d集 · 小说衍生，暂无视频源' % len(series['episodes'])) if novel
+                           else ('共%d集' % len(series['episodes'])),
             'vod_play_from': '果多短剧',
             'vod_play_url': play_url,
         }
@@ -3131,6 +3161,17 @@ class Spider(Spider):
             if not _identifier(vid):
                 raise SourceError('选集 ID 无效', stage='validate_input', code='invalid_episode_id')
             _trace('guoduo_play_start', series_id=sid, episode_id=vid)
+            if sid and _identifier(sid):
+                # 小说衍生剧无视频模型：直接以专用错误快速失败，不再空转 4 条
+                # 取流链路（约 13 秒）后才报通用 502；查不到剧集类型时走正常链路。
+                try:
+                    _series = self._series(sid)
+                except Exception:
+                    _series = {}
+                if _is_novel_series(_series):
+                    raise SourceError('该剧为小说衍生内容，播放服务暂无视频源',
+                                      stage='resolve_api', code='provider_content_unsupported',
+                                      retryable=False)
 
             def resolve():
                 url, referer, expiry = resolve_signed(
