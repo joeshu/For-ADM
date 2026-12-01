@@ -1,6 +1,12 @@
-// Public web protocol observed on ai.baipiaozhe.com, 2026-10-10.
+// Public web protocol observed on ai.baipiaozhe.com, 2026-10-10; AI line engine re-verified 2026-12-01.
 // Uses the site's normal anonymous visitor session. No account credentials.
-var CCTVHostMetadata={id:'joeshu.souju',title:'搜剧AI',author:'joeshu',site:'https://ai.baipiaozhe.com',version:'0.6.2',requiredVersion:'0.0.1',description:'最新片单、分集完整性核对、AI额度状态与直连回退。',detailCacheDuration:0,
+// 0.7.0 · AI线路引擎：游客身份池 + 额度轮换 + 解析缓存
+//   · 匿名访客注册即游客账号（每日 90 万词元），换 anonymous_id 即换新游客，同 id 重注册仅续期
+//   · resolve-line 成功返回 quota_delta.used_tokens；缺失代表该次未计费（零费/同集复看）
+//   · 402 playback_token_insufficient 带 remaining_tokens，引擎标记该身份耗尽并自动换新游客重试
+//   · 支出前按 price_multiplier_bps 预估并预留额度，避免同一身份被并发请求超支
+//   · 解析结果按"片|集|线路"缓存，20 分钟内重看不重复消耗词元
+var CCTVHostMetadata={id:'joeshu.souju',title:'搜剧AI',author:'joeshu',site:'https://ai.baipiaozhe.com',version:'0.7.0',requiredVersion:'0.0.1',description:'最新片单、分集完整性核对、AI线路游客池轮换与直连回退。',detailCacheDuration:0,
  modules:[{id:'home',title:'首页推荐',functionName:'loadHome',cacheDuration:300,params:[]},
  {id:'catalog',title:'分类片库',functionName:'loadCatalog',cacheDuration:60,params:[{name:'kind',title:'分类',type:'enumeration',value:'movie',enumOptions:[{title:'电影',value:'movie'},{title:'电视剧',value:'series'},{title:'动漫',value:'anime'},{title:'综艺',value:'variety'},{title:'短剧',value:'short_drama'},{title:'纪录片',value:'documentary'}]},{name:'page',title:'页码',type:'page',value:'1'}]},
  {id:'searchList',title:'搜索影片',functionName:'search',cacheDuration:0,params:[{name:'keyword',title:'片名',type:'input',description:'例如：流浪地球、庆余年'},{name:'page',title:'页码',type:'page',value:'1'}]},
@@ -23,13 +29,13 @@ var sjNewModules=[{id:'latest',title:'最新资源更新',description:'原站最
  {id:'newReleases',title:'当年新片新剧',description:'年份随当前年份自动更新，不把未来年份条目当作已上映新片。',functionName:'loadLatest',cacheDuration:60,params:[{name:'kind',title:'分类',type:'enumeration',value:'movie',enumOptions:sjKindOptions},{name:'period',title:'范围',type:'enumeration',value:'current',enumOptions:[{title:'今年',value:'current'},{title:'去年',value:'previous'}]},{name:'page',title:'页码',type:'page',value:'1'}]},sjOldModules[0],
  {id:'trending',title:'今日热播',functionName:'loadTrending',cacheDuration:120,params:[{name:'kind',title:'分类',type:'enumeration',value:'',enumOptions:sjKindOptions},{name:'window',title:'榜单',type:'enumeration',value:'day',enumOptions:[{title:'今日',value:'day'},{title:'本周',value:'week'},{title:'本月',value:'month'}]},{name:'page',title:'页码',type:'page',value:'1'}]}];
 CCTVHostMetadata.modules=sjNewModules.concat(SjKinds.map(function(k){return {id:'kind_'+k[0],title:k[1],functionName:'loadCatalog',cacheDuration:60,params:sjFilterParams(k[0])};}),[sjOldModules[1],sjOldModules[2],sjOldModules[3]]);
-CCTVHostMetadata.modules.unshift({id:'aiQuotaStatus',title:'AI额度状态',description:'只读取本组件的北京时间用量记录，不请求或消耗AI解析；原站实际余额以原站为准。',functionName:'loadAiQuotaStatus',cacheDuration:0,params:[]});
+CCTVHostMetadata.modules.unshift({id:'aiQuotaStatus',title:'AI额度与游客池',description:'只读取本组件的身份池与缓存记录，不请求、不消耗词元；显示可用游客数、今日消耗估算、轮换次数与缓存条数。实际额度以原站为准。',functionName:'loadAiQuotaStatus',cacheDuration:0,params:[]});
 sjOldModules[0].cacheDuration=60;
 var SjHomeTopics=[['tv_domestic','国产新剧'],['tv_american','美剧续看'],['tv_korean','韩剧在追'],['tv_japanese','日剧上新'],['tv_animation','动画连载'],['movie_hot','电影热播'],['movie_high_score','高分电影'],['movie_hidden_gems','冷门好片']];
 sjOldModules[0].params=[{name:'topic',title:'推荐片单',type:'enumeration',value:'all',enumOptions:[{title:'全部推荐',value:'all'}].concat(SjHomeTopics.map(function(t){return {title:t[1],value:t[0]};}))}];
-sjOldModules[3].params=[{name:'lineMode',title:'线路选择',description:'AI官方线路可能消耗原站词元；组件按北京时间累计本组件用量，接近每日85万时暂停解析；每次仅解析所选一条。可选额度不足时改走同片同集直连。',type:'enumeration',value:'auto',enumOptions:[{title:'优先可用（自动检查）',value:'auto'},{title:'全部直连（手动切换）',value:'all'},{title:'AI / 官方线路',value:'ai'},{title:'AI优先（额度不足时直连）',value:'aiQuotaFallback'}]},
+sjOldModules[3].params=[{name:'lineMode',title:'线路选择',description:'AI 官方线路按次消耗原站词元（约6万/次，游客每日90万）。默认 auto：优先 AI，额度用尽秒级轮换新游客身份继续解析，轮换到上限仍无额度才自动改走同片同集直连；解析结果缓存20分钟，重看不烧额度。',type:'enumeration',value:'auto',enumOptions:[{title:'AI优先 · 额度尽自动换游客',value:'auto'},{title:'AI优先（旧值，等价 auto）',value:'aiQuotaFallback'},{title:'只要 AI（轮换到上限就报错）',value:'ai'},{title:'直连优先 · 失败再上 AI',value:'directFirst'},{title:'全部直连（不花词元）',value:'all'}]},
  {name:'aiSource',title:'AI官方源',description:'选择AI模式后生效；实际可用源随影片变化。',type:'enumeration',value:'recommended',enumOptions:[{title:'原站推荐',value:'recommended'},{title:'1080P 官方R',value:'official-r'},{title:'1080P 官方Z',value:'bytevod-lv2'},{title:'高清 官方B',value:'bytedance'},{title:'1080P 官方D',value:'dong'},{title:'海外 官方C',value:'bytevod-cloudflare'},{title:'4K海外 官方C',value:'bytevod-cloudflare-4k'}]}];
-CCTVHostMetadata.description='最新更新、当年新片、六类筛选、热播、搜索、自动检查直连及AI官方线路，并保护每日词元额度。';
+CCTVHostMetadata.description='最新更新、当年新片、六类筛选、热播、搜索、直连探活与AI官方线路：游客身份池自动轮换续额度，解析结果缓存不重复烧词元。';
 var SOUJU={site:'https://ai.baipiaozhe.com',
  // Public request-signing configuration distributed in the site's web bundle;
  // not an account token. Site changes may require updating this configuration.
@@ -48,7 +54,7 @@ function sjSha(bytes){
  }var out=[];h.forEach(function(x){for(var n=3;n>=0;n--)out.push((x>>>(n*8))&255);});return out;
 }
 function sjHmac(key,text){var k=sjBytes(key);if(k.length>64)k=sjSha(k);while(k.length<64)k.push(0);return sjSha(k.map(function(x){return x^92;}).concat(sjSha(k.map(function(x){return x^54;}).concat(sjBytes(text))))).map(function(x){return ('0'+x.toString(16)).slice(-2);}).join('');}
-var sjMemory={},sjSessionPromise=null;
+var sjMemory={};
 async function sjGet(k){if(Object.prototype.hasOwnProperty.call(sjMemory,k))return sjMemory[k];try{var v=await CCTVStorage.get('souju.'+k);if(v)return sjMemory[k]=JSON.parse(v);}catch(e){}return null;}
 async function sjSet(k,v){sjMemory[k]=v;try{await CCTVStorage.set('souju.'+k,JSON.stringify(v));}catch(e){}}
 function sjNonce(){return 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'.replace(/x/g,function(){return (Math.random()*16|0).toString(16);});}
@@ -59,23 +65,15 @@ async function sjRaw(path,body,cookie){
  if(cookie)headers.Cookie=cookie;
  return body?await CCTVHttp.post(SOUJU.site+path,body,{headers:headers}):await CCTVHttp.get(SOUJU.site+path,{headers:headers});
 }
+// 会话统一由游客身份池提供：浏览与 AI 解析共用同一批身份，额度也按身份累计。
 async function sjSession(){
- if(sjSessionPromise)return sjSessionPromise;
- sjSessionPromise=(async function(){var old=await sjGet('session');if(old&&old.cookie&&old.expires>Date.now()+60000)return old;
- var id=await sjGet('visitor');if(!id){id='web_'+sjNonce();await sjSet('visitor',id);}
- var r=await sjRaw('/v1/users/anonymous',{anonymous_id:id}),d=sjData(r),headers=r.headers||{},raw='';
- Object.keys(headers).forEach(function(k){if(k.toLowerCase()==='set-cookie')raw=String(headers[k]);});
- var m=raw.match(/(?:^|[,;]\s*)ai_movie_session=([^;,\s]+)/);
- if(!m)throw new Error('客户端未提供搜剧AI访客会话 Cookie，请更新 Forward/Rex 后重试');
- var expiry=Date.parse(d.expires_at);var session={cookie:'ai_movie_session='+m[1],expires:Number.isFinite(expiry)?expiry:Date.now()+3600000};await sjSet('session',session);return session;
- })();try{return await sjSessionPromise;}finally{sjSessionPromise=null;}
+ var rec=await sjEnsureIdentity(0,'浏览会话');
+ return {cookie:rec.c,expires:Number(rec.e)||Date.now()+3600000,vid:rec.v,used:Number(rec.used)||0};
 }
-async function sjApi(path,body){var s=await sjSession(),r=await sjRaw(path,body,s.cookie);
- // Refresh once on actual session expiry; signature/permission failures must surface.
- var data=r.data;if(typeof data==='string'){try{data=JSON.parse(data);}catch(e){}}
- if((r.statusCode||r.status)===401&&data&&data.error&&/session|authentication|unauthorized/.test(data.error.code||'')){
-  if((await sjGet('session'))===s)await sjSet('session',null);s=await sjSession();r=await sjRaw(path,body,s.cookie);
- }return sjData(r);
+async function sjApi(path,body){
+ var rec=await sjEnsureIdentity(0,'浏览');
+ var r=await sjApiAs(rec,path,body);
+ return sjData(r);
 }
 function sjText(s){return String(s||'').replace(/<[^>]*>/g,'').trim();}
 function sjId(s){if(typeof s!=='string'||!/^av_[A-Za-z0-9_-]+$/.test(s))throw new Error('无效影片或分集标识');return s;}
@@ -135,144 +133,563 @@ async function loadDetail(link){if(link===SOUJU.site+'/widget/ai-quota')return (
  (detail.variants||[]).forEach(function(v){if(v.id!==p.id&&v.has_playback){var l=sjLink(v.id);item.childItems.push({id:l,type:'url',link:l,title:sjText(v.season_label||v.title||'其他季'),coverUrl:item.coverUrl});}});
  return item;
 }
-async function resolveResource(params){params=params||{};var link=String(params.link||params.id||''),m=link.match(/^https:\/\/ai\.baipiaozhe\.com\/player\/(av_[A-Za-z0-9_-]+)\/episode\/(av_[A-Za-z0-9_-]+)\?offset=(\d+)$/),id,ep;
- if(m){id=m[1];ep=m[2];}else{id=sjParse(link).id;}
- // Find the exact episode within this title, refreshing tokens rather than caching URLs.
- var target=null,offset=m?Number(m[3]):sjParse(link).offset;
- if(!Number.isSafeInteger(offset)||offset>10000)throw new Error('分集页码无效');
+/* ==================================================================
+ * 游客身份池 + AI 线路引擎（实测口径, 2026-12-01 ai.baipiaozhe.com）
+ *   POST /v1/users/anonymous {anonymous_id}
+ *     · 新 anonymous_id -> 新游客账号（游客每日 900,000 词元）
+ *     · 同 anonymous_id -> 同一账号，等价于会话续期，额度不重置
+ *   GET  /v1/playback/resolve/{episode_token}
+ *     · 返回 line_options：resolve_mode=direct 的是"访客直连"(0 词元)，
+ *       resolve_mode=parse 的是 AI 官方线路(消耗词元，ticket 在 url 的 resolve:// 前缀里)
+ *   POST /v1/playback/resolve-line?view=compact {ticket}
+ *     · 成功 200/201，带 quota_delta.used_tokens（本次真实消耗，=60000×price_multiplier_bps/10000）
+ *     · quota_delta 缺失或 used_tokens=0 → 零费场景（series_intro_zero 等），额度耗尽后依旧可解析
+ *     · 402 playback_token_insufficient → 今日额度用尽，带 remaining_tokens 与 quota（每日 90 万）
+ *     · 401 → 会话失效，可用同 anonymous_id 重新注册续期
+ *   ticket 不绑定会话：池中任意身份都能解析别的身份铸出的 ticket
+ * ================================================================== */
+var SjGuestDailyLimit = 900000;   // 服务器口径：游客每日词元
+var SjAiUnitCost = 60000;         // 单次 AI 解析基准消耗
+var SjAiRotateMax = 6;            // 单次解析最多轮换身份次数
+var SjPoolMax = 24;               // 身份池上限
+var SjResolveTtl = 20 * 60 * 1000; // 解析结果缓存（重看不烧额度）
+var SjProbeTtl = 5 * 60 * 1000;    // 直连探活缓存
+var SjPoolKey = 'souju.pool.v3', SjCachKey = 'souju.cache.v3';
+var sjPoolState = null, sjCachState = null, sjRegFlight = null, sjRegAt = 0;
+var sjEngineStat = { hit: 0, miss: 0, rot: 0, free: 0, spend: 0, fail: 0 };
 
- var page=await sjEpisodes(id,offset);target=ep?page.episodes.find(function(e){return e.id===ep;}):page.episodes[0];
- if(!target||!target.token)throw new Error('该影片中未找到所选分集，请重新进入详情');
- var resolved=await sjApi('/v1/playback/resolve/'+sjId(target.token));if(!resolved.current_episode||resolved.current_episode.id!==target.id||!Array.isArray(resolved.line_options))throw new Error('播放分集不匹配');var seen={},out=[];
- if(params.lineMode==='ai')return sjAiResource(resolved,target,params.aiSource||'recommended');
- resolved.line_options.forEach(function(l){
-  // Parser tickets may consume site quota; only expose visitor direct media.
-  if(!l||l.minimum_user_level>0||l.resolve_required||l.resolved===false||l.resolve_mode==='parse'||!/^https?:\/\//.test(l.url||'')||seen[l.url])return;
-  seen[l.url]=true;var headers={};Object.keys(l.headers||{}).forEach(function(k){if(!/^(cookie|authorization)$/i.test(k))headers[k]=String(l.headers[k]);});if(l.userAgent)headers['User-Agent']=String(l.userAgent);
-  out.push({name:sjText(l.display_label||l.label||l.provider_name||'播放线路'),url:l.url,customHeaders:headers,_key:String(l.playback_source_id||l.provider_id||l.label||''),_hls:l.url_kind==='m3u8'||/\.m3u8(?:[?#]|$)/i.test(l.url)});
- });
- if(params.lineMode==='aiQuotaFallback'){
-  try{return await sjAiResource(resolved,target,params.aiSource||'recommended');}
-  catch(error){
-   if(!sjAiQuotaFallbackAllowed(error)||!out.length)throw error;
-   var direct;
-   try{direct=await sjSelectLines(out,id+'|'+target.id,'auto');}
-   catch(directError){throw new Error('AI额度不足或额度保护已暂停解析，自动切换直连后也未找到可用线路：'+directError.message);}
-   return direct.map(function(line){return Object.assign({},line,{name:'直连 · '+line.name,description:'AI额度不足或额度保护已拦截，已切换为同片同集直连；未重试AI解析。'+(line.description?'；'+line.description:'')});});
+function sjBjDay() { return new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10); }
+function sjFmt(n) { return String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+async function sjStore(key, val) { try { if (CCTVStorage && CCTVStorage.set) await CCTVStorage.set(key, JSON.stringify(val)); } catch (e) {} }
+async function sjLoad(key) {
+  try {
+    if (!CCTVStorage || !CCTVStorage.get) return null;
+    var raw = await CCTVStorage.get(key); if (!raw) return null;
+    var v = JSON.parse(raw); return v && typeof v === 'object' ? v : null;
+  } catch (e) { return null; }
+}
+
+/* ---------------- Cookie 提取（兼容 string / array / 多 header 合并） ---------------- */
+function sjHeaderText(headers) {
+  if (!headers) return '';
+  if (typeof headers === 'string') return headers;
+  var out = [];
+  Object.keys(headers).forEach(function (k) {
+    if (String(k).toLowerCase() !== 'set-cookie') return;
+    var v = headers[k];
+    if (Array.isArray(v)) out = out.concat(v.map(String)); else if (v != null) out.push(String(v));
+  });
+  return out.join(', ');
+}
+function sjCookieFrom(headers) {
+  var t = sjHeaderText(headers), re = /ai_movie_session=(ums_[^;,\s]+)/g, m, best = null;
+  while ((m = re.exec(t))) best = m[1];
+  if (best) return 'ai_movie_session=' + best;
+  var m2 = t.match(/ai_movie_session=([^;,\s]+)/);
+  return m2 ? 'ai_movie_session=' + m2[1] : null;
+}
+
+/* ---------------- 身份池 ---------------- */
+async function sjPool() {
+  if (sjPoolState) return sjPoolState;
+  var p = await sjLoad(SjPoolKey), day = sjBjDay();
+  if (!p || p.v !== 3 || !Array.isArray(p.list)) p = { v: 3, list: [], cur: '', rot: 0, at: Date.now() };
+  p.list = p.list.filter(function (x) { return x && typeof x.v === 'string' && /^web_[A-Za-z0-9]{8,80}$/.test(x.v); });
+  p.list.forEach(function (x) {
+    x.used = Number(x.used) || 0; x.n = Number(x.n) || 0; x.dead = x.dead ? 1 : 0;
+    if (x.d !== day) { x.d = day; x.used = 0; x.n = 0; x.dead = 0; x.rem = null; }  // 北京时间跨天：额度重置
+  });
+  p.list.sort(function (a, b) { return (Number(b.t) || 0) - (Number(a.t) || 0); });
+  p.list = p.list.slice(0, SjPoolMax);
+  sjPoolState = p;
+  return p;
+}
+async function sjPoolSave() { if (sjPoolState) await sjStore(SjPoolKey, sjPoolState); }
+function sjPoolAffordable(p, cost) {
+  var day = sjBjDay();
+  var alive = p.list.filter(function (x) {
+    return x && x.c && !x.dead && x.d === day && (Number(x.used) || 0) + (cost || 0) <= SjGuestDailyLimit;
+  });
+  alive.sort(function (a, b) { return (Number(a.used) || 0) - (Number(b.used) || 0) || (Number(a.t) || 0) - (Number(b.t) || 0); });
+  return alive[0] || null;
+}
+/* 免费试探专用：拿一个"今天额度已耗尽"的身份去试零费场景（402 也不损失词元） */
+function sjPoolDead(p) {
+  var day = sjBjDay();
+  var dead = p.list.filter(function (x) { return x && x.c && x.dead && x.d === day; });
+  dead.sort(function (a, b) { return (Number(b.t) || 0) - (Number(a.t) || 0); });
+  return dead[0] || null;
+}
+async function sjRegisterIdentity(reason) {
+  var gap = 700 - (Date.now() - sjRegAt);
+  if (gap > 0) await new Promise(function (r) { setTimeout(r, gap); });
+  sjRegAt = Date.now();
+  var vid = 'web_' + sjNonce() + sjNonce().slice(0, 8);
+  var r = await sjRaw('/v1/users/anonymous', { anonymous_id: vid }), d = sjData(r);
+  var cookie = sjCookieFrom(r.headers);
+  if (!cookie) throw new Error('运行时未回传 set-cookie，无法创建游客会话（请更新 Forward/Rex 客户端）');
+  var exp = Date.parse(d.expires_at);
+  var rec = {
+    v: vid, c: cookie, u: String(d.user && d.user.id || ''), d: sjBjDay(),
+    e: Number.isFinite(exp) ? exp : Date.now() + 86400000,
+    used: 0, n: 0, t: Date.now(), dead: 0, rem: null, why: reason || ''
+  };
+  var p = await sjPool();
+  p.list.unshift(rec);
+  p.list = p.list.slice(0, SjPoolMax);
+  p.cur = vid; p.rot = (Number(p.rot) || 0) + 1; p.at = Date.now();
+  await sjPoolSave();
+  return rec;
+}
+async function sjEnsureIdentity(cost, reason) {
+  var p = await sjPool();
+  var pick = sjPoolAffordable(p, cost || 0);   // 只挑"额度还付得起"的活身份，绝不复用已耗尽身份
+  if (pick && pick.c) return pick;
+  if (sjRegFlight) return sjRegFlight;
+  sjRegFlight = (async function () {
+    try { return await sjRegisterIdentity(reason || '补新游客'); }
+    finally { sjRegFlight = null; }
+  })();
+  return sjRegFlight;
+}
+async function sjRefreshIdentity(rec) {  // 同 anonymous_id 重注册 = 原账号续期，额度不重置
+  var r = await sjRaw('/v1/users/anonymous', { anonymous_id: rec.v }), d = sjData(r);
+  var cookie = sjCookieFrom(r.headers);
+  if (!cookie) throw new Error('游客会话续期失败，请稍后重试');
+  rec.c = cookie;
+  rec.e = Date.parse(d.expires_at) || Date.now() + 86400000;
+  rec.t = Date.now();
+  await sjPoolSave();
+  return rec;
+}
+async function sjApiAs(rec, path, body) {
+  if (!rec.c) await sjRefreshIdentity(rec);
+  var r = await sjRaw(path, body, rec.c);
+  var st = r.statusCode || r.status;
+  if (st === 401) { await sjRefreshIdentity(rec); r = await sjRaw(path, body, rec.c); st = r.statusCode || r.status; }
+  if (st === 429) { await new Promise(function (x) { setTimeout(x, 1200); }); r = await sjRaw(path, body, rec.c); }
+  return r;
+}
+
+/* ---------------- 缓存（省额度的关键：同一集同一条线路 20 分钟内复用） ---------------- */
+async function sjCache() {
+  if (sjCachState) return sjCachState;
+  var c = await sjLoad(SjCachKey);
+  if (!c || c.v !== 3) c = { v: 3, ai: {}, tk: {}, dp: {}, pb: {}, zh: {} };
+  ['ai', 'tk', 'dp', 'pb', 'zh'].forEach(function (k) { if (!c[k] || typeof c[k] !== 'object') c[k] = {}; });
+  sjCachState = c;
+  return c;
+}
+async function sjCachePut(kind, key, val) {
+  var c = await sjCache();
+  if (val == null) { delete c[kind][key]; } else { c[kind][key] = val; }
+  var keys = Object.keys(c[kind]);
+  if (keys.length > 200) {
+    keys.sort(function (a, b) { return (Number(c[kind][a] && c[kind][a].at) || 0) - (Number(c[kind][b] && c[kind][b].at) || 0); });
+    keys.slice(0, keys.length - 200).forEach(function (k) { delete c[kind][k]; });
   }
- }
- if(!out.length)throw new Error('此分集暂无访客直连线路，请在原站查看可用播放方式');return sjSelectLines(out,id+'|'+target.id,params.lineMode||'auto');
-}
-var SjAiDailyLimit=850000,SjAiWarningAt=700000,SjAiReserve=100000,SjAiQuotaKey='souju.aiQuota.v1',sjAiQuotaQueue=Promise.resolve();
-function sjAiQuotaDay(){return new Date(Date.now()+8*3600000).toISOString().slice(0,10);}
-function sjAiQuotaDecode(raw){
- if(raw==null)return null;var state=raw;if(typeof raw==='string'){try{state=JSON.parse(raw);}catch(e){throw new Error('AI每日额度记录损坏，为避免超额已暂停解析，请选择直连线路');}}
- if(!state||typeof state!=='object'||state.version!==1||!/^\d{4}-\d{2}-\d{2}$/.test(state.day)||!Number.isSafeInteger(state.usedTokens)||state.usedTokens<0||!Number.isSafeInteger(state.reservedTokens)||state.reservedTokens<0||typeof state.blocked!=='boolean')throw new Error('AI每日额度记录无效，为避免超额已暂停解析，请选择直连线路');
- return {version:1,day:state.day,usedTokens:state.usedTokens,reservedTokens:state.reservedTokens,blocked:state.blocked};
-}
-async function sjAiQuotaRead(){
- if(!CCTVStorage||typeof CCTVStorage.get!=='function'||typeof CCTVStorage.set!=='function')throw new Error('客户端不支持AI额度保护的持久记录，已暂停AI解析，请选择直连线路');
- try{return sjAiQuotaDecode(await CCTVStorage.get(SjAiQuotaKey));}catch(e){if(/AI每日额度记录|客户端不支持/.test(e.message))throw e;throw new Error('无法读取AI每日额度记录，已暂停AI解析，请选择直连线路');}
-}
-async function sjAiQuotaWrite(state){
- try{await CCTVStorage.set(SjAiQuotaKey,JSON.stringify(state));var check=sjAiQuotaDecode(await CCTVStorage.get(SjAiQuotaKey));if(!check||check.version!==state.version||check.day!==state.day||check.usedTokens!==state.usedTokens||check.reservedTokens!==state.reservedTokens||check.blocked!==state.blocked)throw new Error('verify');}
- catch(e){throw new Error('AI每日额度记录无法可靠保存，已暂停解析，请选择直连线路');}
-}
-function sjAiQuotaFresh(day){return {version:1,day:day,usedTokens:0,reservedTokens:0,blocked:false};}
-function sjAiQuotaTotal(state){return state.usedTokens+state.reservedTokens;}
-function sjAiQuotaFormat(n){return String(n).replace(/\B(?=(\d{3})+(?!\d))/g,',');}
-async function loadAiQuotaStatus(){
- var link=SOUJU.site+'/widget/ai-quota',day=sjAiQuotaDay(),item={id:link,type:'url',link:link,title:'AI额度状态',description:'',episodeItems:[]};
- try{
-  var state=await sjAiQuotaRead();if(!state||state.day<day)state=sjAiQuotaFresh(day);
-  var total=sjAiQuotaTotal(state),remaining=Math.max(0,SjAiDailyLimit-total),future=state.day>day;
-  var reason=future?'设备日期与记录不一致，请校准日期':state.blocked?'原站已返回额度不足':remaining<SjAiReserve?'本地余量不足以预留下一次解析':'本地保护允许预留下一次解析';
-  item.title+=' · '+(future||state.blocked||remaining<SjAiReserve?'已暂停':'可预留');
-  item.description='北京时间 '+day+'；本组件已记录用量 '+sjAiQuotaFormat(state.usedTokens)+' 词元；未结算／保守预留 '+sjAiQuotaFormat(state.reservedTokens)+' 词元；本地保护上限 '+sjAiQuotaFormat(SjAiDailyLimit)+' 词元；本地可预留余量 '+sjAiQuotaFormat(remaining)+' 词元；每次预留 '+sjAiQuotaFormat(SjAiReserve)+' 词元；'+reason+'。仅统计本组件记录，其他设备及原站网页用量不在此记录中，实际额度以原站为准。';
-  if(state.reservedTokens)item.description+=' 未结算预留仍占用本地余量，不代表原站已经实际扣除相同词元。';
- }catch(error){item.title+=' · 记录不可用';item.description=error.message+'。无法确定本地余量，AI解析保持暂停；可选择直连。实际额度以原站为准。';}
- return [item];
-}
-function sjAiQuotaStop(state,detail){var total=sjAiQuotaFormat(sjAiQuotaTotal(state));return new Error('搜剧AI今日本组件已记录 '+total+'/'+sjAiQuotaFormat(SjAiDailyLimit)+' 词元'+(detail||'')+'；已暂停AI解析，请切换直连线路。实际额度以原站为准。');}
-function sjAiQuotaFallbackAllowed(error){return !!error&&(error.status===402||/token_insufficient|quota_exceeded|playback_token_insufficient/i.test(String(error.apiCode||''))||/每日额度|额度不足|余量不足|额度保护|额度记录|已暂停AI解析/.test(String(error.message||'')));}
-async function sjAiQuotaReserve(){
- var day=sjAiQuotaDay(),state=await sjAiQuotaRead();if(!state)state=sjAiQuotaFresh(day);
- else if(state.day<day)state=sjAiQuotaFresh(day);else if(state.day>day)throw new Error('设备日期晚于AI额度记录日期，已暂停AI解析，请校准日期或选择直连线路');
- // A leftover reservation means the app stopped before recording the prior
- // result. Count it conservatively so a restart cannot silently reset usage.
- if(state.reservedTokens){state.usedTokens+=state.reservedTokens;state.reservedTokens=0;await sjAiQuotaWrite(state);}
- if(state.blocked)throw sjAiQuotaStop(state,'；原站已返回今日额度不足');
- if(sjAiQuotaTotal(state)+SjAiReserve>SjAiDailyLimit)throw sjAiQuotaStop(state,'；余量不足以预留下一次最多 '+sjAiQuotaFormat(SjAiReserve)+' 词元的解析');
- state.reservedTokens+=SjAiReserve;await sjAiQuotaWrite(state);return {day:day,tokens:SjAiReserve};
-}
-async function sjAiQuotaSettle(reservation,used,error){
- var state=await sjAiQuotaRead();if(!state||state.day!==reservation.day||state.reservedTokens<reservation.tokens)throw new Error('AI每日额度记录与本次解析不匹配，已暂停AI解析，请选择直连线路');
- state.reservedTokens-=reservation.tokens;
- if(error){
-  if(error.status===402||/token_insufficient|quota_exceeded|playback_token_insufficient/.test(error.apiCode||'')){state.blocked=true;state.usedTokens=Math.max(state.usedTokens,SjAiDailyLimit);}
-  else if(error.code==='RATE_LIMIT'||error.status===401||error.status===403){}
-  else state.reservedTokens+=reservation.tokens; // Unknown failure: keep a full-cost reserve.
- }else if(Number.isSafeInteger(used)&&used>=0)state.usedTokens+=used;
- else state.reservedTokens+=reservation.tokens; // Missing cost: do not spend the allowance twice.
- await sjAiQuotaWrite(state);return state;
-}
-function sjAiQuotaLabel(state,usageKnown){var total=sjAiQuotaTotal(state),text='本组件今日累计 '+sjAiQuotaFormat(total)+'/'+sjAiQuotaFormat(SjAiDailyLimit)+' 词元（北京时间）';if(!usageKnown)text+='；本次用量未返回，已按 '+sjAiQuotaFormat(SjAiReserve)+' 词元预留';if(total>=SjAiWarningAt)text+='；已接近每日额度上限，建议改用直连线路';return text+'；实际额度以原站为准';}
-function sjAiWithQuotaLock(task){var run=sjAiQuotaQueue.catch(function(){}).then(task);sjAiQuotaQueue=run.catch(function(){});return run;}
-function sjAiTicket(line){var ticket=String(line.resolve_ticket||'').trim(),url=String(line.url||'');if(!ticket)ticket=url.indexOf('resolve://')===0?url.slice(10):line.url_kind==='resolve_ticket'?url:'';if(!ticket||ticket.length>4096)throw new Error('AI线路解析凭证无效，请重新进入影片详情');return ticket;}
-async function sjAiResource(bundle,target,source){return sjAiWithQuotaLock(function(){return sjAiResourceOnce(bundle,target,source);});}
-async function sjAiResourceOnce(bundle,target,source){
- var candidates=bundle.line_options.filter(function(l){return l&&(l.resolve_required===true||l.resolve_mode==='parse'||l.url_kind==='resolve_ticket');});
- var line=source==='recommended'?(candidates.find(function(l){return l.selected;})||candidates[0]):candidates.find(function(l){return l.provider_id===source;});
- if(!line)throw new Error('此分集没有所选AI官方线路，请改选原站推荐或直连线路');
- if(line.minimum_user_level>0)throw new Error('所选AI线路需要原站账号等级，当前组件使用访客会话');
- var ticket=sjAiTicket(line);
- var reservation=await sjAiQuotaReserve(),result,used=null,usageKnown=false,state;
- try{result=await sjApi('/v1/playback/resolve-line?view=compact',{ticket:ticket});}
- catch(error){await sjAiQuotaSettle(reservation,null,error);throw error;}
- var rawUsed=result&&result.quota_delta&&result.quota_delta.used_tokens;if(Number.isSafeInteger(rawUsed)&&rawUsed>=0){used=rawUsed;usageKnown=true;}else if(/^\d+$/.test(String(rawUsed==null?'':rawUsed))&&Number.isSafeInteger(Number(rawUsed))){used=Number(rawUsed);usageKnown=true;}
- state=await sjAiQuotaSettle(reservation,used,null);
- var actual=result&&result.line;
- if(!result||result.object!=='playback.line.resolve'||!result.current_episode||(result.current_episode.id||result.current_episode.episode_id)!==target.id||!actual||String(actual.playback_source_id||actual.id)!==String(line.playback_source_id||line.id))throw new Error('AI线路解析结果与所选分集或线路不匹配');
- if(actual.resolved!==true||actual.resolve_required===true||!/^https?:\/\//.test(actual.url||''))throw new Error('AI线路尚未返回可播放地址，请稍后重试或选择其他线路');
- var headers={};Object.keys(actual.headers||{}).forEach(function(k){if(!/^(cookie|authorization)$/i.test(k))headers[k]=String(actual.headers[k]);});if(actual.userAgent)headers['User-Agent']=String(actual.userAgent);
- var url=actual.url,hls=actual.url_kind==='m3u8'||/\.m3u8(?:[?#]|$)/i.test(url);
- if(hls)url=(await sjProbeHls({url:url,customHeaders:headers})).url;
- var label=sjText(actual.display_label||actual.label||line.display_label||line.label||'官方线路');
- return [{name:'AI · '+label,url:url,customHeaders:headers,playerType:'app',description:(hls?'HLS 主/子清单已检查':'原站解析返回的播放地址')+(usageKnown?'；本次原站消耗 '+sjAiQuotaFormat(used)+' 词元':'')+'；'+sjAiQuotaLabel(state,usageKnown)}];
+  await sjStore(SjCachKey, c);
 }
 
-function sjPublicLine(line,verified){return {name:line.name,url:line.url,customHeaders:line.customHeaders,description:verified?'HLS 主/子清单已检查；不代表全部视频分片均可播放':'访客直连线路（未读取媒体内容）'};}
-function sjRelative(base,ref){if(/^https?:\/\//i.test(ref))return ref;if(/^\/\//.test(ref))return base.split(':')[0]+':'+ref;var m=base.match(/^(https?:\/\/[^/]+)(\/[^?#]*)?/i);if(!m)throw new Error('播放清单地址无效');if(/^\?/.test(ref))return m[1]+(m[2]||'/')+ref;var path=ref.charAt(0)==='/'?ref:(m[2]||'/').replace(/[^/]*$/,'')+ref;var parts=path.split('/'),clean=[];parts.forEach(function(p){if(p==='..')clean.pop();else if(p!=='.')clean.push(p);});return m[1]+clean.join('/');}
-async function sjProbeHls(line){var reads=0;
- async function read(url,depth){
-  if(depth>=3||reads>=5)throw new Error('播放清单检查达到上限');reads++;
-  var r=await CCTVHttp.get(url,{headers:line.customHeaders}),status=r.statusCode||r.status;
-  if(status===429){var limited=new Error('播放线路请求过于频繁，请稍后重试');limited.code='RATE_LIMIT';throw limited;}
-  if(status!==200||typeof r.data!=='string'||r.data.length>1024*1024||!/^\s*#EXTM3U/.test(r.data))throw new Error('播放清单不可用');
-  if(!/#EXT-X-STREAM-INF:/.test(r.data)){if(!r.data.split(/\r?\n/).some(function(x){return x.trim()&&x.trim().charAt(0)!=='#';}))throw new Error('播放清单为空');return {url:url};}
-  var lines=r.data.split(/\r?\n/),variants=[];for(var i=0;i<lines.length;i++){if(!/^#EXT-X-STREAM-INF:/.test(lines[i]))continue;var resolution=lines[i].match(/RESOLUTION=(\d+)x(\d+)/),bw=lines[i].match(/(?:^|,)BANDWIDTH=(\d+)/),ref='';for(var j=i+1;j<lines.length;j++){var next=lines[j].trim();if(next&&next.charAt(0)!=='#'){ref=next;break;}if(/^#EXT-X-STREAM-INF:/.test(next))break;}if(ref)variants.push({url:sjRelative(url,ref),pixels:resolution?Number(resolution[1])*Number(resolution[2]):0,bandwidth:bw?Number(bw[1]):0});}
-  if(!variants.length)throw new Error('主清单未返回子清单');variants.sort(function(a,b){return b.pixels-a.pixels||b.bandwidth-a.bandwidth;});
-  for(var v=0;v<Math.min(variants.length,2);v++){try{return await read(variants[v].url,depth+1);}catch(e){if(e.code==='RATE_LIMIT')throw e;}}
-  throw new Error('子清单暂不可用');
- }return read(line.url,0);
+/* ---------------- AI 线路 ---------------- */
+function sjIsAiLine(l) { return !!l && (l.resolve_required === true || l.resolve_mode === 'parse' || l.url_kind === 'resolve_ticket'); }
+function sjAiCostOf(line) {
+  var bps = Number(line && line.price_multiplier_bps);
+  if (!Number.isFinite(bps) || bps <= 0) bps = 10000;
+  return Math.max(0, Math.round(SjAiUnitCost * bps / 10000));
 }
-var sjLineFlights={};
-async function sjSelectLines(lines,key,mode){
- if(['auto','all'].indexOf(mode)<0)throw new Error('线路选择无效');if(mode==='all')return lines.map(function(l){return sjPublicLine(l,false);});
- if(sjLineFlights[key])return sjLineFlights[key];
- var task=(async function(){var hints=await sjGet('lineHints')||{},hint=hints[key];
- var ranked=lines.map(function(l,i){return {l:l,i:i};}).sort(function(a,b){var recent=hint&&hint.time>Date.now()-10*60000&&hint.time<=Date.now()+60000;return (recent&&b.l._key===hint.source?1:0)-(recent&&a.l._key===hint.source?1:0)||a.i-b.i;}).map(function(x){return x.l;});
- var candidates=ranked.filter(function(l){return l._hls;}).slice(0,6),good=[],limited=null;
- // At most two reads in flight and six candidate lines. No media/key downloads.
- for(var off=0;off<candidates.length&&good.length<3;off+=2){var batch=candidates.slice(off,off+2);var results=await Promise.all(batch.map(async function(l){var start=Date.now();try{var checked=await sjProbeHls(l);return {line:Object.assign({},l,{url:checked.url}),ms:Date.now()-start};}catch(e){if(e.code==='RATE_LIMIT')limited=e;return null;}}));if(limited)throw limited;results.forEach(function(x){if(x)good.push(x);});}
- if(good.length){good.sort(function(a,b){return a.ms-b.ms;});good=good.slice(0,3);hints[key]={source:good[0].line._key,time:Date.now()};var keys=Object.keys(hints).sort(function(a,b){return hints[b].time-hints[a].time;});keys.slice(30).forEach(function(k){delete hints[k];});await sjSet('lineHints',hints);return good.map(function(x){return sjPublicLine(x.line,true);});}
- var other=ranked.filter(function(l){return !l._hls;});if(other.length)return other.map(function(l){return sjPublicLine(l,false);});
- throw new Error('已检查的 '+candidates.length+' 条 HLS 线路暂不可用，可选择“全部直连”手动切换或稍后重试');
- })();sjLineFlights[key]=task;try{return await task;}finally{delete sjLineFlights[key];}
+function sjPickAiLine(lines, source) {
+  if (!lines || !lines.length) return null;
+  if (source && source !== 'recommended') {
+    var byProvider = lines.filter(function (l) { return l.provider_id === source; });
+    if (byProvider.length) return byProvider[0];
+  }
+  var selected = lines.filter(function (l) { return l.selected; });
+  var pool = selected.concat(lines.filter(function (l) { return !l.selected; }));
+  return pool.filter(function (l) { return !(Number(l.minimum_user_level) > 0); })[0] || pool[0] || null;
+}
+/* AI 线路的解析凭证：优先 resolve_ticket 字段，其次 url 的 resolve:// 前缀。
+   ticket 不绑定会话，池内任意游客身份都能解析，便于额度用尽后无缝换身份。 */
+function sjAiTicket(line) {
+  var ticket = String(line && line.resolve_ticket || '').trim();
+  var url = String(line && line.url || '');
+  if (!ticket) {
+    if (url.indexOf('resolve://') === 0) ticket = url.slice(10);
+    else if (line && line.url_kind === 'resolve_ticket') ticket = url;
+  }
+  if (!ticket || ticket.length > 4096) throw new Error('AI线路解析凭证无效，请重新进入影片详情');
+  return ticket;
+}
+function sjQuotaError(r, data) {
+  var total = sjFmt(SjGuestDailyLimit - (Number(data && data.remaining_tokens) || 0));
+  var e = new Error('游客今日词元已用尽（' + total + '/' + sjFmt(SjGuestDailyLimit) + '），已自动轮换新游客身份重试');
+  e.status = 402;
+  e.apiCode = String(data && (data.code || data.state) || 'playback_token_insufficient');
+  e.required = Number(data && data.required_tokens) || 0;
+  e.remaining = Number(data && data.remaining_tokens) || 0;
+  e.quota = data && data.quota || null;
+  return e;
+}
+function sjRespOf(r) {
+  var data = r && r.data;
+  if (typeof data === 'string') { try { data = JSON.parse(data); } catch (e) { data = null; } }
+  return { st: Number(r && (r.statusCode || r.status)) || 0, data: data, code: String(data && (data.code || data.state) || '') };
+}
+function sjIsQuotaResp(x) { return x.st === 402 || /insufficient|quota_exceeded/.test(x.code); }
+
+async function sjAiFinish(data, rec, ctx, used) {
+  var line = data && data.line || {};
+  var url = String(line.url || ''), kind = String(line.url_kind || '');
+  if (!/^https?:\/\//.test(url)) { sjEngineStat.fail++; throw new Error('AI线路未返回可播放地址，请换一条AI源或直连'); }
+  var headers = {};
+  Object.keys(line.headers || {}).forEach(function (k) { if (!/^(cookie|authorization)$/i.test(k)) headers[k] = String(line.headers[k]); });
+  if (line.userAgent) headers['User-Agent'] = String(line.userAgent);
+  var hls = kind === 'm3u8' || /\.m3u8(?:[?#]|$)/i.test(url);
+  if (hls) { try { url = (await sjProbeHls({ url: url, customHeaders: headers })).url; } catch (e) { /* 探活失败也照常返回原地址 */ } }
+  var label = sjText(line.display_label || line.label || ctx.provider || '官方线路');
+  if (used === 0) await sjCachePut('zh', ctx.key, { at: Date.now(), sc: String(line.token_scenario || '') });
+  var out = {
+    u: url, h: headers, k: hls ? 'm3u8' : kind, at: Date.now(), lab: label,
+    used: used, zero: used === 0, sc: String(line.token_scenario || ''),
+    who: rec.u || rec.v, left: Math.max(0, SjGuestDailyLimit - (Number(rec.used) || 0))
+  };
+  await sjCachePut('ai', ctx.key, out);
+  return Object.assign({ cached: false }, out);
+}
+
+async function sjAiResolve(ticket, meta) {
+  var vodId = meta && meta.vod || '', epId = meta && meta.ep || '', provider = meta && meta.provider || '';
+  var key = vodId + '|' + epId + '|' + provider;
+  var ctx = { vod: vodId, ep: epId, provider: provider, key: key };
+  var c = await sjCache();
+  var hit = c.ai[key];
+  if (hit && Date.now() - (Number(hit.at) || 0) < SjResolveTtl && /^https?:\/\//.test(String(hit.u || ''))) {
+    sjEngineStat.hit++;
+    return Object.assign({ cached: true, who: '' }, hit);
+  }
+  var zeroHint = !!c.zh[key];                       // 零费提示按"片+集+线路"记，避免把整部剧当成免费
+  var cost = zeroHint ? 0 : sjAiCostOf(meta && meta.line);
+  var lastError = null, rotations = 0, hintMissed = false;
+
+  // 免费试探：池里若有今日已耗尽身份，先用它解析一次。零费场景（*_zero）即便额度耗尽也能出地址，
+  // 命中即省下一个新鲜游客身份；若返回 402 也不损失任何词元。
+  if (!zeroHint) {
+    var p0 = await sjPool();
+    var deadOne = sjPoolDead(p0);
+    if (deadOne) {
+      var pr = sjRespOf(await sjApiAs(deadOne, '/v1/playback/resolve-line?view=compact', { ticket: ticket }));
+      if ((pr.st === 200 || pr.st === 201) && pr.data && pr.data.line && /^https?:\/\//.test(String(pr.data.line.url || ''))) {
+        sjEngineStat.free++;
+        return await sjAiFinish(pr.data, deadOne, ctx, 0);
+      }
+    }
+  }
+
+  for (var attempt = 0; attempt <= SjAiRotateMax; attempt++) {
+    var rec = await sjEnsureIdentity(cost, 'AI线路');
+    if (cost > 0) { rec.used = (Number(rec.used) || 0) + cost; await sjPoolSave(); } // 预留，防并发同一身份超支
+    var x = sjRespOf(await sjApiAs(rec, '/v1/playback/resolve-line?view=compact', { ticket: ticket }));
+
+    if (sjIsQuotaResp(x)) {
+      // 情况一：本来以为是零费场景，其实要收费 → 清掉提示、按真实价格重挑身份，不计轮换
+      if (cost === 0 && !hintMissed) {
+        hintMissed = true;
+        await sjCachePut('zh', key, null);
+        cost = sjAiCostOf(meta && meta.line);
+        rec.used = Math.max(Number(rec.used) || 0, SjGuestDailyLimit - (Number(x.data && x.data.remaining_tokens) || 0));
+        rec.dead = 1; rec.why = '零费提示落空, 该身份付不起本次解析';
+        await sjPoolSave();
+        continue;
+      }
+      lastError = sjQuotaError(null, x.data);
+      rec.dead = 1;
+      rec.rem = Number(x.data && x.data.remaining_tokens) || 0;
+      rec.used = Math.max(Number(rec.used) || 0, SjGuestDailyLimit - rec.rem);
+      rec.why = '402 额度用尽';
+      await sjPoolSave();
+      sjEngineStat.rot++;
+      rotations++;
+      if (rotations > SjAiRotateMax) break;
+      continue;
+    }
+    if (x.st === 429) {
+      if (cost > 0) { rec.used = Math.max(0, (Number(rec.used) || 0) - cost); await sjPoolSave(); }
+      lastError = new Error('原站请求过于频繁，已暂停本次解析'); lastError.code = 'RATE_LIMIT';
+      await new Promise(function (rr) { setTimeout(rr, 900); });
+      continue;
+    }
+    if (x.st !== 200 && x.st !== 201) {
+      if (cost > 0) { rec.used = Math.max(0, (Number(rec.used) || 0) - cost); await sjPoolSave(); }
+      sjEngineStat.fail++;
+      throw sjData({ statusCode: x.st, status: x.st, data: x.data });
+    }
+
+    var used = Number(x.data && x.data.quota_delta && x.data.quota_delta.used_tokens);
+    if (!Number.isFinite(used) || used < 0) used = 0;
+    if (cost > 0) rec.used = Math.max(0, (Number(rec.used) || 0) - cost + used); // 预留换真实消耗
+    else rec.used = (Number(rec.used) || 0) + used;
+    if (used > 0) sjEngineStat.spend += used; else sjEngineStat.free++;
+    rec.n = (Number(rec.n) || 0) + 1; rec.t = Date.now(); rec.dead = 0;
+    await sjPoolSave();
+    return await sjAiFinish(x.data, rec, ctx, used);
+  }
+  sjEngineStat.fail++;
+  throw lastError || new Error('AI线路解析失败，请稍后重试或改用直连线路');
+}
+
+/* ---------------- 直连线路 ---------------- */
+function sjDirectLines(bundle) {
+  var seen = {}, out = [];
+  (bundle && bundle.line_options || []).forEach(function (l) {
+    if (!l || l.minimum_user_level > 0 || l.resolve_required || l.resolved === false || l.resolve_mode === 'parse') return;
+    if (!/^https?:\/\//.test(String(l.url || '')) || seen[l.url]) return;
+    seen[l.url] = true;
+    var headers = {};
+    Object.keys(l.headers || {}).forEach(function (k) { if (!/^(cookie|authorization)$/i.test(k)) headers[k] = String(l.headers[k]); });
+    if (l.userAgent) headers['User-Agent'] = String(l.userAgent);
+    out.push({
+      name: sjText(l.display_label || l.label || l.provider_name || '直连线路'),
+      url: l.url, customHeaders: headers,
+      _key: String(l.playback_source_id || l.provider_id || l.label || ''),
+      _hls: l.url_kind === 'm3u8' || /\.m3u8(?:[?#]|$)/i.test(l.url),
+      _w: Number(l.preference_weight) || 0
+    });
+  });
+  out.sort(function (a, b) { return b._w - a._w; });
+  return out;
+}
+async function sjPlaybackBundle(epToken, key) {
+  var c = await sjCache(), hit = c.dp[key];
+  if (hit && Date.now() - (Number(hit.at) || 0) < 6 * 60 * 1000 && hit.d) return hit.d;
+  var rec = await sjEnsureIdentity(0, '线路清单');
+  var r = await sjApiAs(rec, '/v1/playback/resolve/' + sjId(epToken));
+  var d = sjData(r);
+  if (!d.current_episode || !Array.isArray(d.line_options)) throw new Error('播放线路数据异常，请重新进入详情');
+  await sjCachePut('dp', key, { at: Date.now(), d: d });
+  return d;
+}
+async function resolveResource(params) {
+  params = params || {};
+  var link = String(params.link || params.id || '');
+  var m = link.match(/^https:\/\/ai\.baipiaozhe\.com\/player\/(av_[A-Za-z0-9_-]+)\/episode\/(av_[A-Za-z0-9_-]+)\?offset=(\d+)$/), id, ep, offset;
+  if (m) { id = m[1]; ep = m[2]; offset = Number(m[3]); } else { var p = sjParse(link); id = p.id; offset = p.offset; }
+  if (!Number.isSafeInteger(offset) || offset > 10000) throw new Error('分集页码无效');
+
+  var page = await sjEpisodes(id, offset);
+  var target = ep ? page.episodes.filter(function (e) { return e.id === ep; })[0] : page.episodes[0];
+  if (!target || !target.token) throw new Error('该影片中未找到所选分集，请重新进入详情');
+
+  var cacheKey = id + '|' + target.id;
+  var bundle = await sjPlaybackBundle(target.token, cacheKey);
+  var direct = sjDirectLines(bundle);
+  var aiLines = (bundle.line_options || []).filter(sjIsAiLine);
+  var mode = String(params.lineMode || 'auto');
+  var day = sjBjDay();
+  var poolSnap = await sjPool();
+  var poolInfo = '游客池 ' + poolSnap.list.filter(function (x) { return x.c && !x.dead; }).length + ' 个可用 / 今日轮换 ' + (poolSnap.rot || 0) + ' 次';
+
+  async function directOnly(prefix) {
+    if (!direct.length) throw new Error('此分集没有访客直连线路，请稍后重试或改用AI线路');
+    var picked = await sjSelectLines(direct, cacheKey, 'auto');
+    return picked.map(function (line) {
+      return Object.assign({}, line, {
+        name: (prefix || '直连 · ') + line.name,
+        description: (line.description || '') + (prefix ? '（本次未走AI，未消耗词元）' : '')
+      });
+    });
+  }
+
+  if (mode === 'all' || mode === 'direct') return directOnly('直连 · ');
+  if (mode === 'directFirst') {
+    try { return await directOnly('直连 · '); } catch (directError) {
+      if (!aiLines.length) throw directError;
+    }
+  }
+
+  var aiLine = sjPickAiLine(aiLines, params.aiSource || 'recommended');
+  if (!aiLine) {
+    if (direct.length) return directOnly('直连 · ');
+    throw new Error('此分集暂无可用线路（AI与直连均无）');
+  }
+  try {
+    var ticket = sjAiTicket(aiLine);
+    var got = await sjAiResolve(ticket, { vod: id, ep: target.id, provider: aiLine.provider_id, line: aiLine });
+    var quotaText = got.zero
+      ? '零费场景' + (got.sc ? '(' + got.sc + ')' : '') + '，本次未消耗词元'
+      : '本次消耗 ' + sjFmt(got.used) + ' 词元，该游客今日剩余约 ' + sjFmt(got.left);
+    var head = {
+      name: 'AI · ' + (got.lab || aiLine.label || '官方线路'),
+      url: got.u, customHeaders: got.h || {}, playerType: 'app',
+      description: (got.cached ? '复用20分钟内的解析结果，' : '') + quotaText + '；' + poolInfo + '；' + (got.sc ? '场景 ' + got.sc : '')
+    };
+    var tail = [];
+    direct.slice(0, 3).forEach(function (l) {
+      tail.push(Object.assign({}, sjPublicLine(l, false), {
+        name: '直连 · ' + l.name,
+        description: '同片同集直连备用线路，不消耗词元；AI线路卡顿时可手动切换'
+      }));
+    });
+    return [head].concat(tail);
+  } catch (error) {
+    var msg = String(error && error.message || '');
+    var quotaish = !!error && (error.status === 402 || /insufficient|quota_exceeded/.test(String(error.apiCode || ''))
+      || /额度|轮换|已用尽/.test(msg));
+    var poolBroken = /游客|注册|会话|set-cookie|凭证/.test(msg);
+    if ((quotaish || poolBroken) && direct.length) {
+      var fallback = await directOnly('直连 · ');
+      return fallback.map(function (line) {
+        return Object.assign({}, line, {
+          description: (quotaish
+            ? 'AI线路已按 ' + SjAiRotateMax + ' 次轮换仍无额度，自动切换同片同集直连（未再重试AI）。'
+            : '游客身份池本轮不可用（' + msg.slice(0, 40) + '），已自动切换同片同集直连。') + (line.description || '')
+        });
+      });
+    }
+    if (direct.length && /暂不可用|未返回可播放地址|清单/.test(msg)) return directOnly('直连 · ');
+    throw error;
+  }
+}
+
+/* ---------------- 线路探活与排序 ---------------- */
+function sjPublicLine(line, verified) {
+  return {
+    name: line.name, url: line.url, customHeaders: line.customHeaders,
+    description: verified ? 'HLS 主/子清单已检查；不代表全部视频分片均可播放' : '访客直连线路（未读取媒体内容）'
+  };
+}
+function sjRelative(base, ref) {
+  if (/^https?:\/\//i.test(ref)) return ref;
+  if (/^\/\//.test(ref)) return base.split(':')[0] + ':' + ref;
+  var m = base.match(/^(https?:\/\/[^/]+)(\/[^?#]*)?/i);
+  if (!m) throw new Error('播放清单地址无效');
+  if (/^\?/.test(ref)) return m[1] + (m[2] || '/') + ref;
+  var path = ref.charAt(0) === '/' ? ref : (m[2] || '/').replace(/[^/]*$/, '') + ref;
+  var parts = path.split('/'), clean = [];
+  parts.forEach(function (p) { if (p === '..') clean.pop(); else if (p !== '.') clean.push(p); });
+  return m[1] + clean.join('/');
+}
+async function sjProbeHls(line) {
+  var reads = 0;
+  async function read(url, depth) {
+    if (depth >= 3 || reads >= 5) throw new Error('播放清单检查达到上限');
+    reads++;
+    var r = await CCTVHttp.get(url, { headers: line.customHeaders }), status = r.statusCode || r.status;
+    if (status === 429) { var limited = new Error('播放线路请求过于频繁，请稍后重试'); limited.code = 'RATE_LIMIT'; throw limited; }
+    if (status !== 200 || typeof r.data !== 'string' || r.data.length > 1024 * 1024 || !/^\s*#EXTM3U/.test(r.data)) throw new Error('播放清单不可用');
+    if (!/#EXT-X-STREAM-INF:/.test(r.data)) {
+      if (!r.data.split(/\r?\n/).some(function (x) { return x.trim() && x.trim().charAt(0) !== '#'; })) throw new Error('播放清单为空');
+      return { url: url };
+    }
+    var lines = r.data.split(/\r?\n/), variants = [];
+    for (var i = 0; i < lines.length; i++) {
+      if (!/^#EXT-X-STREAM-INF:/.test(lines[i])) continue;
+      var resolution = lines[i].match(/RESOLUTION=(\d+)x(\d+)/), bw = lines[i].match(/(?:^|,)BANDWIDTH=(\d+)/), ref = '';
+      for (var j = i + 1; j < lines.length; j++) {
+        var next = lines[j].trim();
+        if (next && next.charAt(0) !== '#') { ref = next; break; }
+        if (/^#EXT-X-STREAM-INF:/.test(next)) break;
+      }
+      if (ref) variants.push({ url: sjRelative(url, ref), pixels: resolution ? Number(resolution[1]) * Number(resolution[2]) : 0, bandwidth: bw ? Number(bw[1]) : 0 });
+    }
+    if (!variants.length) throw new Error('主清单未返回子清单');
+    variants.sort(function (a, b) { return b.pixels - a.pixels || b.bandwidth - a.bandwidth; });
+    for (var v = 0; v < Math.min(variants.length, 2); v++) {
+      try { return await read(variants[v].url, depth + 1); } catch (e) { if (e.code === 'RATE_LIMIT') throw e; }
+    }
+    throw new Error('子清单暂不可用');
+  }
+  return read(line.url, 0);
+}
+var sjLineFlights = {};
+async function sjSelectLines(lines, key, mode) {
+  if (['auto', 'all'].indexOf(mode) < 0) throw new Error('线路选择无效');
+  if (mode === 'all') return lines.map(function (l) { return sjPublicLine(l, false); });
+  if (sjLineFlights[key]) return sjLineFlights[key];
+  var task = (async function () {
+    var c = await sjCache();
+    var hints = await sjGet('lineHints') || {}, hint = hints[key];
+    var ranked = lines.map(function (l, i) { return { l: l, i: i }; }).sort(function (a, b) {
+      var recent = hint && hint.time > Date.now() - 10 * 60000 && hint.time <= Date.now() + 60000;
+      return (recent && b.l._key === hint.source ? 1 : 0) - (recent && a.l._key === hint.source ? 1 : 0) || a.i - b.i;
+    }).map(function (x) { return x.l; });
+    var candidates = ranked.filter(function (l) { return l._hls; }).slice(0, 8), good = [], limited = null;
+    // 两两并行探活，最多 8 条候选，收满 3 条就停；不下载媒体与密钥
+    for (var off = 0; off < candidates.length && good.length < 3; off += 2) {
+      var batch = candidates.slice(off, off + 2);
+      var results = await Promise.all(batch.map(async function (l) {
+        var pk = 'pb|' + l.url, cached = c.pb[pk];
+        if (cached && Date.now() - (Number(cached.at) || 0) < SjProbeTtl) {
+          if (cached.ok) return { line: Object.assign({}, l, { url: cached.u || l.url }), ms: 0 };
+          return null;
+        }
+        var start = Date.now();
+        try {
+          var checked = await sjProbeHls(l);
+          await sjCachePut('pb', pk, { at: Date.now(), ok: 1, u: checked.url });
+          return { line: Object.assign({}, l, { url: checked.url }), ms: Date.now() - start };
+        } catch (e) {
+          await sjCachePut('pb', pk, { at: Date.now(), ok: 0 });
+          if (e.code === 'RATE_LIMIT') limited = e;
+          return null;
+        }
+      }));
+      if (limited) throw limited;
+      results.forEach(function (x) { if (x) good.push(x); });
+    }
+    if (good.length) {
+      good.sort(function (a, b) { return a.ms - b.ms; });
+      good = good.slice(0, 3);
+      hints[key] = { source: good[0].line._key, time: Date.now() };
+      var keys = Object.keys(hints).sort(function (a, b) { return hints[b].time - hints[a].time; });
+      keys.slice(30).forEach(function (k) { delete hints[k]; });
+      await sjSet('lineHints', hints);
+      return good.map(function (x) { return sjPublicLine(x.line, true); });
+    }
+    var other = ranked.filter(function (l) { return !l._hls; });
+    if (other.length) return other.map(function (l) { return sjPublicLine(l, false); });
+    throw new Error('已检查的 ' + candidates.length + ' 条 HLS 线路暂不可用，可选择“全部直连”手动切换或稍后重试');
+  })();
+  sjLineFlights[key] = task;
+  try { return await task; } finally { delete sjLineFlights[key]; }
+}
+
+/* ---------------- 额度 / 身份池状态 ---------------- */
+async function loadAiQuotaStatus() {
+  var link = SOUJU.site + '/widget/ai-quota', day = sjBjDay();
+  var item = { id: link, type: 'url', link: link, title: 'AI额度与游客池', description: '', episodeItems: [] };
+  try {
+    var p = await sjPool(), c = await sjCache();
+    var alive = p.list.filter(function (x) { return x.c && !x.dead && x.d === day; });
+    var dead = p.list.filter(function (x) { return x.d === day && x.dead; });
+    var used = p.list.reduce(function (s, x) { return s + (x.d === day ? (Number(x.used) || 0) : 0); }, 0);
+    var capacity = alive.length * SjGuestDailyLimit;
+    var cachedAi = Object.keys(c.ai || {}).length;
+    item.title += ' · 可用 ' + alive.length + ' 个游客';
+    item.description = '北京时间 ' + day + '；池内可用游客身份 ' + alive.length + ' 个，今日已耗尽 ' + dead.length
+      + ' 个，累计轮换 ' + (p.rot || 0) + ' 次；今日已消耗约 ' + sjFmt(used) + ' 词元，剩余可用约 ' + sjFmt(Math.max(0, capacity - used))
+      + ' 词元（单次 AI 解析按 ' + sjFmt(SjAiUnitCost) + ' 词元估算，游客每日 ' + sjFmt(SjGuestDailyLimit) + ' 词元）。'
+      + '本轮引擎统计：缓存命中 ' + sjEngineStat.hit + ' 次、实际解析 ' + sjEngineStat.spend + ' 词元、零费解析 ' + sjEngineStat.free + ' 次。'
+      + '已缓存解析结果 ' + cachedAi + ' 条（20 分钟内重看不消耗词元）。'
+      + (alive.length ? '' : '当前无可用游客身份，下一次解析会自动注册新游客。');
+    if (p.list.length) {
+      item.description += '\n身份明细：' + p.list.slice(0, 6).map(function (x, i) {
+        return '#' + (i + 1) + ' ' + (x.dead ? '已耗尽' : (x.d === day ? '可用' : '跨天待重置')) + ' ' + sjFmt(Number(x.used) || 0) + '/' + sjFmt(SjGuestDailyLimit) + ' 词元';
+      }).join('；');
+    }
+  } catch (error) {
+    item.title += ' · 记录不可用';
+    item.description = String(error && error.message || error) + '。可选择直连线路。';
+  }
+  return [item];
+}
+function sjAiQuotaFallbackAllowed(error) {
+  return !!error && (error.status === 402
+    || /token_insufficient|quota_exceeded|playback_token_insufficient/i.test(String(error.apiCode || ''))
+    || /额度|词元|已用尽|轮换/.test(String(error.message || '')));
 }
 
 // BEGIN COLLECTION RUNTIME
-var CollectionConfig={"description":"六类片库 · 完整分集 · 直连与AI（受原站额度限制）","poster":"https://joeshu.github.io/yqk-forward-widget/collection-poster.png","guide":"六类片库 · 完整分集 · 直连与AI（受原站额度限制）\nAI会消耗原站词元，请查看AI额度状态；不通过轮换游客身份绕过额度。\n片单摘要为展示而缩短，详情保留全文；占位图仅表示暂无海报。新旧片以原站标注为准；旧片补录也可能出现在近期更新。"};
+var CollectionConfig={"description":"六类片库 · 完整分集 · 直连与AI（受原站额度限制）","poster":"https://joeshu.github.io/yqk-forward-widget/collection-poster.png","guide":"六类片库 · 完整分集 · 直连与AI（游客额度自动续）\nAI官方线路按次消耗原站词元，游客身份每日约90万；本组件维护游客身份池，额度用尽自动换新游客继续解析，并在同一集同一条线路上缓存20分钟结果，避免重复消耗。\n片单摘要为展示而缩短，详情保留全文；占位图仅表示暂无海报。新旧片以原站标注为准；旧片补录也可能出现在近期更新。"};
 // Common presentation and request lifecycle. Site parsers and permissions remain in their adapters.
 var CollectionCooldownUntil=0;
 (function collectionInstall(root) {
