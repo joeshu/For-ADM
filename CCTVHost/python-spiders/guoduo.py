@@ -1,40 +1,14 @@
 # -*- coding: utf-8 -*-
 """果多短剧 (guoduo) — ByteDance 番茄小说后端短剧爬虫（cctvhost PY Spider）。
 
-来源：用户提供的 guoduo_catcatch.py 是果多 TV / 鸿果（me.rrmm.hongguo，
-aid=8662，app_name=novelread）的逆向客户端，但其所列端点
-（/novel/player/video_detail/v1/v5、/album_videos/.../get_video_list/v1/、
-/reading/bookapi/search/tab/v1/search_tabs）2026-12-01 实测在全部
-fqnovel 域名上均返回 HTTP 404，已废弃；其公开 Gorgon 0408 签名器未采用。
-
-本文件改走与红果 hongguo.py r9（1.0.5-cctvhost-r9）同一套已验证的
-v5 签名（74532/7.4.5.32 画像 + medusa f21=312）与取流链路：签名、设备
-注册、CENC 解密、本地解密服务代码均由 hongguo.py 移植（551 v3 回退已死，
-移植时已删），只换了目录层：
-- 搜索：GET /reading/bookapi/search/page/v/（platform 只分小说平台，"1"/"2"
-  都可能返回小说；短剧与小说的唯一区分在详情 video_data.content_type /
-  video_platform：真短剧 1004/3，小说衍生 1/0）
-- 剧集：GET /reading/bookapi/video_tab/multi_video_detail/v/?video_series_id=&vs_id_type=1
-- 简介：GET /reading/bookapi/detail/v/?book_id=（可选补充）
-- 分类：GET /reading/bookapi/new_category/video/info/v/
-- 播放：preload/v1 POST 主路 → video_tab V5 GET → player/v1 → 单集 video_model/v1
-  （与 hongguo.py _signed_model 相同；仅 1080p 为 bytevc1/HEVC 可解，
-  其余档位为 bytevc2 私有编码，已排除）
-- 小说衍生剧（r2）：content_type=1 / video_platform=0 的剧，其“分集”实为小说
-  章节 item id（首章 id 即第 1 集 vid），播放服务在全部 4 条取流链路上均回
-  101000 服务异常 / 101114 PACK_SERVICE_ERROR，无任何视频模型；改版端点
-  （video_detail/v1/v5、multi_video_detail、album get_video_list）2026-12-01
-  实测在全部 fqnovel 域名上均 404 已死，参数穷举（video_platform、map key、
-  device_level、dr_scene、source、content_type、host）亦无一路回模型。
-  此类剧详情照常出分集但标注“小说衍生，暂无视频源”，点播直接以
-  provider_content_unsupported 快速失败，不再空转 4 条链路约 13 秒。
-- 加密：全部档位 CENC（cenc-aes-ctr，spade_a）；直链本身播不了，须经
-  本地解密（ffmpeg 或纯 Python AES-CTR）后由 127.0.0.1 解密服务或
-  宿主 localProxy（cenc://）交付；失败返回 parse=0 空链接，永不 parse=1。
-首页无原生短剧推荐流（书城首页是小说，本机已核对）：首页用三个热门题材词
-（重生/总裁/穿越）并行搜索取短剧作推荐；分类用分类名作关键词搜索。
+基于用户 2026-12-01 HAR 核对：video_detail 与 video_tab 接口仍有效，
+不能仅依据某次 404 判断接口废弃。播放继续使用 preload V5 签名主路，
+按实际 codec_type 排除 bytevc2；CENC 解密后通过本地 HTTP 或宿主代理交付。
+低清也可能为 HEVC，不能把所有非 1080p 档都视为 bytevc2。
+目录 r5：真实短剧热榜作首页；search/tab/v 综合标签的 video_data 作搜索，
+只提取明确的 series_id；详情使用 vs_id_type=0（剧 ID），不使用小说 book_id。
 """
-VERSION = '1.0.1-cctvhost-guoduo-r2'
+VERSION = '1.0.4-cctvhost-guoduo-r5'
 ORIGIN = 'https://reading.snssdk.com'
 from base.spider import Spider
 
@@ -55,6 +29,7 @@ import struct
 import sys
 import threading
 import time
+import zlib
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
@@ -71,7 +46,7 @@ def _trace(event, **fields):
     # with NO_MEDIA. Never include media URLs, headers, cookies or error bodies.
     allowed = ('series_id', 'episode_id', 'preview', 'status', 'failure_stage',
                'error_code', 'retryable', 'elapsed_ms', 'quality', 'width', 'height',
-               'target_level_idc', 'patched_fields')
+               'target_level_idc', 'patched_fields', 'provider_code', 'error_site', 'route')
     record = {'event': event, 'source_version': VERSION}
     record.update((key, fields[key]) for key in allowed if key in fields)
     try:
@@ -81,15 +56,16 @@ def _trace(event, **fields):
         pass
 
 class SourceError(Exception):
-    def __init__(self, message, status=0, stage='', code='', retryable=False):
+    def __init__(self, message, status=0, stage='', code='', retryable=False, provider_code=None):
         super().__init__(message)
         self.status = status
         self.stage, self.code, self.retryable = stage, code, retryable
+        self.provider_code = provider_code
 
 def _stage_error(error, stage, code):
     if isinstance(error, SourceError):
         return SourceError(str(error), error.status, error.stage or stage,
-                           error.code or code, error.retryable)
+                           error.code or code, error.retryable, error.provider_code)
     return SourceError('播放处理发生异常（%s）' % type(error).__name__, stage=stage, code=code)
 
 def _public_error_message(error):
@@ -1197,16 +1173,7 @@ def _player_v1_request(vid, device=None):
 
 def _player_v1_model(vid, device=None):
     url, headers, body = _player_v1_request(vid, device)
-    raw = _post_bytes(url, body, headers, 25)
-    if not raw:
-        raise ValueError("v5 player/v1 returned an empty response")
-    if raw[:2] == b"\x1f\x8b":
-        try:
-            raw = _gzip.decompress(raw)
-        except Exception:
-            pass
-    j = _json.loads(raw.decode("utf-8", "replace"))
-    return _parse_video_model_response(j, vid)
+    return _decode_playback_response(_post_bytes(url, body, headers, 25), vid)
 
 
 # r9（2026-11-24）：r8 的 74332 画像 + medusa f21=377 已死（video_tab /
@@ -1245,11 +1212,7 @@ def _video_tab_v5_request(vid, device=None, base=_VIDEO_TAB_V5_URL_B):
 
 def _video_tab_v5_model(vid, device=None, base=_VIDEO_TAB_V5_URL_B):
     url, headers = _video_tab_v5_request(vid, device, base)
-    raw = _get_bytes(url, headers, 25)
-    if not raw:
-        raise ValueError("v5 video_tab returned an empty response")
-    j = _json.loads(raw.decode("utf-8", "replace"))
-    return _parse_video_model_response(j, vid)
+    return _decode_playback_response(_get_bytes(url, headers, 25), vid)
 
 
 # r9（2026-11-24）：r8 的 74332 画像 + medusa f21=377 已被服务端丢弃
@@ -1316,16 +1279,7 @@ def _preload_v5_request(vid, device=None):
 
 def _preload_v5_model(vid, device=None):
     url, headers, body = _preload_v5_request(vid, device)
-    raw = _post_bytes(url, body, headers, 25)
-    if not raw:
-        raise ValueError("v5 preload/v1 returned an empty response")
-    if raw[:2] == b"\x1f\x8b":
-        try:
-            raw = _gzip.decompress(raw)
-        except Exception:
-            pass
-    j = _json.loads(raw.decode("utf-8", "replace"))
-    return _parse_video_model_response(j, vid)
+    return _decode_playback_response(_post_bytes(url, body, headers, 25), vid)
 
 
 def _video_model_v5_request(vid, device=None, base=_VIDEO_MODEL_V5_URLS[0]):
@@ -1358,16 +1312,7 @@ def _video_model_v5_request(vid, device=None, base=_VIDEO_MODEL_V5_URLS[0]):
 
 def _video_model_v5_model(vid, device=None, base=_VIDEO_MODEL_V5_URLS[0]):
     url, headers, body = _video_model_v5_request(vid, device, base)
-    raw = _post_bytes(url, body, headers, 25)
-    if not raw:
-        raise ValueError("v5 video_model/v1 returned an empty response")
-    if raw[:2] == b"\x1f\x8b":
-        try:
-            raw = _gzip.decompress(raw)
-        except Exception:
-            pass
-    j = _json.loads(raw.decode("utf-8", "replace"))
-    return _parse_video_model_response(j, vid)
+    return _decode_playback_response(_post_bytes(url, body, headers, 25), vid)
 
 
 
@@ -1569,19 +1514,28 @@ def _register_device():
             if attempt < 2:
                 _time.sleep(0.3 * (attempt + 1))
     else:
-        raise ValueError("device_register request failed: %s" % type(last_err).__name__)
-    if not raw or len(raw) > 1024 * 1024:
-        raise ValueError("empty or oversized device_register response")
-    j = _json.loads(raw.decode("utf-8", "replace"))
+        status = last_err.code if isinstance(last_err, HTTPError) else 0
+        raise SourceError("设备注册请求失败", status=status, stage="device_registration",
+                          code="device_request") from last_err
+    if not raw or not raw.strip():
+        raise SourceError("设备注册响应为空", stage="device_registration", code="device_empty")
+    if len(raw) > 1024 * 1024:
+        raise SourceError("设备注册响应超出大小限制", stage="device_registration", code="device_oversize")
+    try:
+        j = _json.loads(raw.decode("utf-8-sig"))
+    except (UnicodeDecodeError, _json.JSONDecodeError) as error:
+        raise SourceError("设备注册响应不是有效的 JSON", stage="device_registration",
+                          code="device_json") from error
     if not isinstance(j, dict):
-        raise ValueError("invalid device_register JSON")
+        raise SourceError("设备注册响应结构无效", stage="device_registration", code="device_shape")
     code = j.get("code", j.get("Code", 0))
     try:
         code = int(code)
     except (TypeError, ValueError):
         code = -1
     if code != 0:
-        raise ValueError("device_register rejected the request")
+        raise SourceError("上游拒绝设备注册", stage="device_registration", code="device_rejected",
+                          provider_code=code if abs(code) <= 999999999 else None)
     data = j.get("data") if isinstance(j.get("data"), dict) else {}
     did = str(j.get("device_id_str") or j.get("device_id") or data.get("device_id_str") or data.get("device_id") or "")
     iid = str(j.get("install_id_str") or j.get("install_id") or j.get("iid") or data.get("install_id_str") or data.get("install_id") or data.get("iid") or "")
@@ -1595,7 +1549,8 @@ def _register_device():
         "registered_at": _time.time(),
     }
     if not _valid_device_identity(session):
-        raise ValueError("device_register returned invalid device identity")
+        raise SourceError("设备注册响应缺少有效设备标识", stage="device_registration",
+                          code="device_identity")
     _DEVICE_SESSION = session
     return session
 
@@ -1744,16 +1699,33 @@ def _content_key(spade_a):
         return None
 
 
+def _decode_playback_response(raw, vid):
+    if raw.startswith(b"\x1f\x8b"):
+        try:
+            raw = _gzip.decompress(raw)
+        except (OSError, EOFError, zlib.error) as error:
+            raise SourceError("播放响应 gzip 解压失败", stage="model_response", code="bad_gzip") from error
+    try:
+        text = raw.decode("utf-8-sig")
+        if not text.strip():
+            raise SourceError("播放接口响应为空", stage="model_response", code="empty_body")
+        response = _json.loads(text)
+    except (UnicodeDecodeError, _json.JSONDecodeError) as error:
+        raise SourceError("播放接口响应不是有效的 JSON", stage="model_response", code="bad_json") from error
+    return _parse_video_model_response(response, vid)
+
+
 def _parse_video_model_response(j, vid):
     if not isinstance(j, dict):
-        raise ValueError("video model API rejected the request")
+        raise SourceError("播放接口响应结构无效", stage="model_response", code="bad_shape")
     code = j.get("code", j.get("Code", 0))
     try:
         code = int(code)
-    except (TypeError, ValueError):
-        code = -1
+    except (TypeError, ValueError, OverflowError) as error:
+        raise SourceError("播放接口业务状态无效", stage="model_response", code="bad_status") from error
     if code != 0:
-        raise ValueError("video model API rejected the request")
+        raise SourceError("上游拒绝播放数据请求", stage="model_response", code="api_rejected",
+                          provider_code=code if abs(code) <= 999999999 else None)
     data = j.get("data")
     if isinstance(data, str):
         try:
@@ -1774,7 +1746,10 @@ def _parse_video_model_response(j, vid):
     elif isinstance(models, dict):
         ent = models.get(str(vid))
         if ent is None:
-            ent = next((value for value in models.values() if isinstance(value, dict)), None)
+            if any(field in models for field in ("video_model", "video_list", "dynamic_video_list", "dynamic_video")):
+                ent = models
+            else:
+                ent = next((value for value in models.values() if isinstance(value, dict)), None)
     if not isinstance(ent, dict) and isinstance(data.get(str(vid)), dict):
         ent = data.get(str(vid))
     if not isinstance(ent, dict):
@@ -1805,7 +1780,7 @@ def _parse_video_model_response(j, vid):
             ent.get("video_list") or ent.get("dynamic_video_list") or ent.get("dynamic_video")):
         vm = dict(ent)
     if not isinstance(vm, dict):
-        raise ValueError("video model API returned no model")
+        raise SourceError("播放响应缺少模型", stage="model_response", code="missing_model")
     if not vm.get("key_seed"):
         if isinstance(ent, dict) and ent.get("key_seed"):
             vm["key_seed"] = ent["key_seed"]
@@ -1828,46 +1803,52 @@ def _parse_video_model_response(j, vid):
             fb_vm = _fetch_fallback_video_model(fb_url, seed_hint=str(vm.get("key_seed") or ""))
             if isinstance(fb_vm, dict) and fb_vm.get("video_list"):
                 return fb_vm
-        raise ValueError("video model has no video qualities")
+        raise SourceError("播放模型缺少画质", stage="model_response", code="missing_qualities")
     return vm
 
 
-def _signed_model(vid):
-    """r9: preload/v1 POST 主路（上游 hongguoTV 0.16.10 打法；74532 画像 + medusa f21=312）；失败时回退 video_tab，再回退 player/v1、单集 video_model/v1，最后回退 v3。"""
+def _signed_model(vid, failures=None):
+    """优先查询 preload，再依次查询 video_tab、player 和单集 video_model。"""
     ent = _SIGN_CACHE.get(str(vid))
     if ent and _time.time() - ent[0] < _SIGN_CACHE_TTL:
         return ent[1]
-    try:
-        vm = _preload_v5_model(vid)
-        if vm:
-            _SIGN_CACHE[str(vid)] = (_time.time(), vm)
-            return vm
-    except Exception as e:
-        _trace("guoduo_v5_preload_failed", episode_id=vid, err=type(e).__name__)
-    for base in (_VIDEO_TAB_V5_URL_B, _VIDEO_TAB_V5_URL_A):
+    attempts = [
+        ("preload", _preload_v5_model, {}),
+        ("tab_b", _video_tab_v5_model, {"base": _VIDEO_TAB_V5_URL_B}),
+        ("tab_a", _video_tab_v5_model, {"base": _VIDEO_TAB_V5_URL_A}),
+        ("player", _player_v1_model, {}),
+    ]
+    attempts.extend(("model_%d" % index, _video_model_v5_model, {"base": base})
+                    for index, base in enumerate(_VIDEO_MODEL_V5_URLS, 1))
+    for route, fetch, options in attempts:
+        fields = {}
         try:
-            vm = _video_tab_v5_model(vid, base=base)
-            if vm:
+            vm = fetch(vid, **options)
+            if vm and _quality_candidates(vm):
                 _SIGN_CACHE[str(vid)] = (_time.time(), vm)
                 return vm
-        except Exception as e:
-            _trace("guoduo_v5_tab_failed", episode_id=vid, err=type(e).__name__)
-    try:
-        vm = _player_v1_model(vid)
-        if vm:
-            _SIGN_CACHE[str(vid)] = (_time.time(), vm)
-            return vm
-    except Exception as e:
-        _trace("guoduo_v5_player_failed", episode_id=vid, err=type(e).__name__)
-    for base in _VIDEO_MODEL_V5_URLS:
-        try:
-            vm = _video_model_v5_model(vid, base=base)
-            if vm:
-                _SIGN_CACHE[str(vid)] = (_time.time(), vm)
-                return vm
-        except Exception as e:
-            _trace("guoduo_v5_model_failed", episode_id=vid, err=type(e).__name__)
-    # v3（551）已死：2026-11-17 起只回空体，移植时删回退。
+            outcome = "unsupported_codec" if vm else "missing_model"
+        except SourceError as error:
+            outcome = error.code
+            fields.update(failure_stage=error.stage)
+            if error.status:
+                fields["status"] = error.status
+            if error.provider_code is not None:
+                fields["provider_code"] = error.provider_code
+        except HTTPError as error:
+            outcome = "HTTP_%d" % error.code
+            fields.update(failure_stage="model_request", status=error.code)
+        except Exception as error:
+            outcome = type(error).__name__
+            location = error.__traceback__
+            while location is not None:
+                code = location.tb_frame.f_code
+                if location.tb_frame.f_globals is globals():
+                    fields["error_site"] = "%s:%d" % (code.co_name, location.tb_lineno)
+                location = location.tb_next
+        _trace("guoduo_model_attempt_failed", episode_id=vid, route=route, error_code=outcome, **fields)
+        if failures is not None:
+            failures.append((route, outcome))
     return None
 
 
@@ -1931,7 +1912,8 @@ def _quality_candidates(vm):
         gear = str(it.get("gear_des_key") or "").lower()
         metadata = _video_metadata(it)
         bad = 1 if ("bytevc2" in gear or "bvc2" in gear) else 0
-        if str(metadata.get("vtype") or it.get("vtype") or "").lower() in ("bytevc2", "bvc2"):
+        if any(str(value).lower() in ("bytevc2", "bvc2") for value in (
+                metadata.get("codec_type"), it.get("codec_type"), metadata.get("vtype"), it.get("vtype"))):
             bad = 1
         order = _QORDER.index(q) if q in _QORDER else 99
         cands.append((bad, order, q, it))
@@ -2571,7 +2553,7 @@ def _decrypt_to_file_impl(vid, want):
                         break
                     _total_dl += len(_chunk)
                     if _total_dl > 32 * 1024 * 1024:
-                        raise ValueError("CENC MP4 exceeds 64 MB limit")
+                        raise ValueError("CENC MP4 exceeds 32 MB limit")
                     f.write(_chunk)
             dl_ok = _total_dl > 0
         except Exception as e:
@@ -2663,8 +2645,11 @@ class _DecHandler(_BHTTPH):
     def log_message(self, fmt, *a):
         pass
 
+    def do_HEAD(self):
+        self.do_GET()
+
     def do_GET(self):
-        m = _re.match(r"^/play/(\d+)", self.path)
+        m = _re.fullmatch(r"/play/(\d+)", urlsplit(self.path).path)
         if not m:
             self.send_response(404)
             self.end_headers()
@@ -2685,13 +2670,25 @@ class _DecHandler(_BHTTPH):
         start, end, code = 0, size - 1, 200
         rng = self.headers.get("Range")
         if rng:
-            mm = _re.match(r"bytes=(\d*)-(\d*)", rng)
-            if mm:
-                if mm.group(1):
-                    start = int(mm.group(1))
-                if mm.group(2):
-                    end = min(int(mm.group(2)), size - 1)
-                code = 206
+            mm = _re.fullmatch(r"bytes=(\d*)-(\d*)", rng.strip(), _re.I)
+            invalid = not mm or not any(mm.groups())
+            if not invalid:
+                left, right = mm.groups()
+                if left:
+                    start = int(left)
+                    end = min(int(right), size - 1) if right else size - 1
+                else:
+                    suffix = int(right)
+                    invalid = suffix <= 0
+                    start = max(0, size - suffix)
+                invalid = invalid or start >= size or end < start
+            if invalid:
+                self.send_response(416)
+                self.send_header("Content-Range", "bytes */%d" % size)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            code = 206
         length = end - start + 1
         self.send_response(code)
         self.send_header("Content-Type", "video/mp4")
@@ -2700,6 +2697,8 @@ class _DecHandler(_BHTTPH):
         if code == 206:
             self.send_header("Content-Range", "bytes %d-%d/%d" % (start, end, size))
         self.end_headers()
+        if self.command == "HEAD":
+            return
         try:
             with open(fp, "rb") as f:
                 f.seek(start)
@@ -2734,12 +2733,22 @@ def ensure_signed_service():
     return False
 
 
+def _require_episode_model(vid):
+    failures = []
+    model = _signed_model(vid, failures)
+    if not model:
+        outcomes = {outcome for _, outcome in failures}
+        details = (next(iter(outcomes)) + " ×%d" % len(failures) if len(outcomes) == 1
+                   else ", ".join("%s=%s" % attempt for attempt in failures))
+        raise SourceError("未取得该集播放数据（%s）" % details,
+                          stage="resolve_api", code="provider_signed_unavailable")
+    return model
+
+
 def resolve_signed(sid, vid, preview=False, host_proxy=False, want=None):
     """无公开档时走签名接口；宿主模式延迟到代理请求时下载和解密。"""
     if host_proxy:
-        vm = _signed_model(vid)
-        if not vm:
-            raise SourceError("签名接口未返回该集数据", stage="resolve_api", code="provider_signed_unavailable", retryable=False)
+        vm = _require_episode_model(vid)
         selected = _pick_best(vm, want or ("360p" if preview else None))
         if not selected:
             raise SourceError("签名接口没有可播放画质", stage="resolve_api", code="provider_video_unavailable", retryable=False)
@@ -2748,12 +2757,10 @@ def resolve_signed(sid, vid, preview=False, host_proxy=False, want=None):
         return ("cenc://%s?q=%s" % (vid, quality), ORIGIN + "/", None)
     if not ensure_signed_service():
         raise SourceError("本地解密服务启动失败", stage="resolve_api", code="signed_service_unavailable", retryable=False)
-    vm = _signed_model(vid)
-    if not vm:
-        raise SourceError("签名接口未返回该集数据", stage="resolve_api", code="provider_signed_unavailable", retryable=False)
+    vm = _require_episode_model(vid)
     # 同步解密：否则后面的 probe 会因 127.0.0.1 还在下载/解密而超时
     t0 = _time.time()
-    fp = _decrypt_to_file(vid, None)
+    fp = _decrypt_to_file(vid, want)
     if not fp:
         raise SourceError("加密档解密失败（缺 ffmpeg 或编码不支持）",
                           stage="resolve_api", code="signed_decrypt_failed", retryable=False)
@@ -2807,46 +2814,59 @@ def _guoduo_signed_get(path, params, timeout=15):
                       stage='catalog_request', code='catalog_unavailable', retryable=True)
 
 
+def _page_number(value):
+    try:
+        return max(1, int(str(value).strip()))
+    except ValueError:
+        return 1
+
+
+def _video_cards(cells):
+    cards, seen = [], set()
+    for cell in cells or []:
+        if not isinstance(cell, dict):
+            continue
+        videos = cell.get('video_data') or []
+        if isinstance(videos, dict):
+            videos = [videos]
+        for video in videos:
+            if not isinstance(video, dict) or video.get('disable_play'):
+                continue
+            sid = _identifier(video.get('series_id'))
+            title = str(video.get('series_title') or video.get('title') or '').strip()
+            if not sid or not title or sid in seen:
+                continue
+            seen.add(sid)
+            cards.append({'vod_id': sid, 'vod_name': title,
+                          'vod_pic': video.get('series_cover') or video.get('cover') or '',
+                          'vod_remarks': video.get('sub_title') or ('共%s集' % video['episode_cnt'] if video.get('episode_cnt') else '')})
+    return cards
+
+
 def _search_drama(keyword, offset=0, count=_GD_PAGE_SIZE):
-    """搜短剧：search/page/v 返回小说+短剧混排，只留 platform=="1" 的短剧。"""
-    j = _guoduo_signed_get(_GD_SEARCH_PATH, {
+    # search/page/v 的 book_data 是图书，platform 并不能证明是视频。
+    j = _guoduo_signed_get('/reading/bookapi/search/tab/v/', {
         'query': keyword, 'offset': str(offset), 'count': str(count)})
-    items = []
-    if isinstance(j, dict):
-        cells = j.get('data')
-        if isinstance(cells, list):
-            for cell in cells:
-                if not isinstance(cell, dict):
-                    continue
-                book_data = cell.get('book_data')
-                book = None
-                if isinstance(book_data, list) and book_data and isinstance(book_data[0], dict):
-                    book = book_data[0]
-                elif isinstance(book_data, dict):
-                    book = book_data
-                if not isinstance(book, dict):
-                    continue
-                if str(book.get('platform')) != '1':
-                    continue
-                book_id = cell.get('book_id') or book.get('book_id')
-                name = (book.get('book_name') or '').strip()
-                if not name:
-                    highlight = cell.get('search_high_light') or {}
-                    title = highlight.get('title') or {}
-                    name = (title.get('text') or '').strip()
-                pic = book.get('thumb_url') or book.get('cover') or ''
-                if not book_id or not name:
-                    continue
-                items.append({'vod_id': str(book_id), 'vod_name': name,
-                              'vod_pic': pic, 'vod_remarks': ''})
-    has_more = bool(j.get('has_more')) if isinstance(j, dict) else False
-    return items, has_more
+    tabs = j.get('search_tabs') or []
+    tab = next((t for t in tabs if isinstance(t, dict) and str(t.get('tab_type')) == '11'), {})
+    return _video_cards(tab.get('data')), str(tab.get('has_more')).lower() in ('1', 'true')
+
+
+def _rank_drama(offset=0, count=20):
+    j = _guoduo_signed_get('/reading/bookapi/bookmall/cell/change/v', {
+        'tab_type': '26', 'client_req_type': '2', 'client_template': '2',
+        'category_id': '0', 'limit': str(count), 'cell_sub_id': '0', 'gender': '2',
+        'cell_id': '7470092475068071998', 'selected_items': 'all',
+        'sub_selected_items': 'ranklist_hot_sc', 'offset': str(offset),
+        'unlimited_selector_change_type': '0'})
+    data = j.get('data') or {}
+    return _video_cards((data.get('cell_view') or {}).get('cell_data'))
 
 
 def _series_episodes(book_id):
     """整剧分集一次取全：multi_video_detail/v 返回 video_list 全量。"""
     j = _guoduo_signed_get(_GD_DETAIL_PATH, {
-        'video_series_id': str(book_id), 'vs_id_type': '1'})
+        'video_series_id': str(book_id), 'vs_id_type': '0'})
     detail = (j.get('data') or {}).get('video_detail_data') or {}
     entry = detail.get(str(book_id)) if isinstance(detail, dict) else None
     if not isinstance(entry, dict):
@@ -2871,25 +2891,7 @@ def _series_episodes(book_id):
     return {'title': video.get('series_title') or '',
             'intro': video.get('series_intro') or '',
             'cover': video.get('series_cover') or '',
-            'count': len(episodes), 'episodes': episodes,
-            'content_type': video.get('content_type'),
-            'video_platform': video.get('video_platform')}
-
-
-def _is_novel_series(series):
-    """小说衍生剧：目录 content_type=1 / video_platform=0（其“分集”实为小说章节
-    item id，播放服务无该类视频模型）；真短剧 content_type=1004 /
-    video_platform=3。未知类型一律按可播处理，走正常取流链路。"""
-    if not isinstance(series, dict):
-        return False
-    try:
-        if series.get('content_type') is not None and int(series['content_type']) == 1:
-            return True
-        if series.get('video_platform') is not None and int(series['video_platform']) == 0:
-            return True
-    except (TypeError, ValueError):
-        return False
-    return False
+            'count': len(episodes), 'episodes': episodes}
 
 
 def _book_detail(book_id):
@@ -2906,19 +2908,8 @@ def _book_detail(book_id):
 
 
 def _category_tree():
-    """短剧分类树（category_id + 名称；无独立分类列表接口，分类浏览用分类名搜索）。"""
-    j = _guoduo_signed_get(_GD_CATEGORY_PATH, {})
-    cats = ((j.get('data') or {}).get('category_list') or []) if isinstance(j, dict) else []
-    out = []
-    for cat in cats:
-        if not isinstance(cat, dict):
-            continue
-        cid = cat.get('category_id')
-        name = (cat.get('name') or '').strip()
-        if cid is None or not name:
-            continue
-        out.append({'id': str(cid), 'name': name})
-    return out
+    return [{'id': str(i), 'name': name} for i, name in enumerate(
+        ('重生', '总裁', '穿越', '都市', '古装', '玄幻', '萌宝', '家庭'), 1)]
 
 
 class Spider(Spider):
@@ -2971,22 +2962,7 @@ class Spider(Spider):
 
     def _home_list(self):
         def load():
-            out, seen = [], set()
-
-            def one(keyword):
-                try:
-                    items, _ = _search_drama(keyword, 0, _GD_PAGE_SIZE)
-                    return items
-                except Exception:
-                    return []
-
-            with ThreadPoolExecutor(max_workers=3) as executor:
-                for items in executor.map(one, _GD_HOME_KEYWORDS):
-                    for item in items:
-                        if item['vod_id'] not in seen:
-                            seen.add(item['vod_id'])
-                            out.append(item)
-            return out[:24]
+            return _rank_drama(0, 20)
 
         try:
             return self.cache.load(('home',), load, ttl=600)
@@ -3010,7 +2986,7 @@ class Spider(Spider):
         return self.homeContent()
 
     def categoryContent(self, tid, pg, filter=False, extend=None):
-        pg = int(pg) if str(pg).isdigit() else 1
+        pg = _page_number(pg)
         result = {'list': [], 'page': pg, 'pagecount': pg, 'limit': _GD_PAGE_SIZE, 'total': 0}
         name = self._category_name(str(tid or ''))
         if not name:
@@ -3024,7 +3000,7 @@ class Spider(Spider):
         return result
 
     def searchContent(self, key, quick=False, pg='1'):
-        pg = int(pg) if str(pg).isdigit() else 1
+        pg = _page_number(pg)
         result = {'list': [], 'page': pg, 'pagecount': pg, 'limit': _GD_PAGE_SIZE, 'total': 0}
         key = (key or '').strip()
         if not key:
@@ -3038,7 +3014,7 @@ class Spider(Spider):
         return result
 
     def detailContent(self, ids):
-        cid = ids[0] if isinstance(ids, list) else ids
+        cid = next(iter(ids), '') if isinstance(ids, (tuple, list)) else ids
         cid = str(cid or '').strip()
         result = {'list': []}
         if not cid:
@@ -3052,14 +3028,12 @@ class Spider(Spider):
         enrich = _book_detail(cid)
         play_url = '#'.join('%s$%s~%s' % (ep['title'], cid, ep['vid'])
                             for ep in series['episodes'])
-        novel = _is_novel_series(series)
         vod = {
             'vod_id': cid,
             'vod_name': series.get('title') or enrich.get('name') or '',
             'vod_pic': series.get('cover') or enrich.get('pic') or '',
             'vod_content': (series.get('intro') or enrich.get('abstract') or '')[:1000],
-            'vod_remarks': ('共%d集 · 小说衍生，暂无视频源' % len(series['episodes'])) if novel
-                           else ('共%d集' % len(series['episodes'])),
+            'vod_remarks': '共%d集' % len(series['episodes']),
             'vod_play_from': '果多短剧',
             'vod_play_url': play_url,
         }
@@ -3091,7 +3065,7 @@ class Spider(Spider):
             if size <= 0:
                 return [502, {'Content-Type': 'text/plain; charset=utf-8'}, b'decrypted media is empty']
             request_headers = params.get('headers') if isinstance(params.get('headers'), dict) else {}
-            range_value = str(params.get('range') or request_headers.get('Range') or '').strip()
+            range_value = str(params.get('range') or next((v for k, v in request_headers.items() if str(k).lower() == 'range'), '') or '').strip()
             start, end, partial = 0, size - 1, False
             if range_value:
                 match = _re.fullmatch(r'bytes=(\d*)-(\d*)', range_value, _re.I)
@@ -3116,14 +3090,14 @@ class Spider(Spider):
                                   'Accept-Ranges': 'bytes', 'Content-Type': 'video/mp4'}, b'']
                 partial = True
             length = end - start + 1
-            if length > 16 * 1024 * 1024 and not getattr(self, '_cctvhost_file_proxy_supported', False):
+            if method != 'HEAD' and length > 32 * 1024 * 1024 and not getattr(self, '_cctvhost_file_proxy_supported', False):
                 return [413, {'Content-Type': 'text/plain; charset=utf-8'},
                         b'request a smaller byte range']
             headers = {'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes',
                        'Content-Length': str(length)}
             if partial:
                 headers['Content-Range'] = 'bytes %d-%d/%d' % (start, end, size)
-            if getattr(self, '_cctvhost_file_proxy_supported', False):
+            if method != 'HEAD' and getattr(self, '_cctvhost_file_proxy_supported', False):
                 return [206 if partial else 200, headers,
                         {'__cctvhostFileResponse': True, 'path': _os.path.realpath(fp),
                          'offset': start, 'length': length}]
@@ -3161,17 +3135,6 @@ class Spider(Spider):
             if not _identifier(vid):
                 raise SourceError('选集 ID 无效', stage='validate_input', code='invalid_episode_id')
             _trace('guoduo_play_start', series_id=sid, episode_id=vid)
-            if sid and _identifier(sid):
-                # 小说衍生剧无视频模型：直接以专用错误快速失败，不再空转 4 条
-                # 取流链路（约 13 秒）后才报通用 502；查不到剧集类型时走正常链路。
-                try:
-                    _series = self._series(sid)
-                except Exception:
-                    _series = {}
-                if _is_novel_series(_series):
-                    raise SourceError('该剧为小说衍生内容，播放服务暂无视频源',
-                                      stage='resolve_api', code='provider_content_unsupported',
-                                      retryable=False)
 
             def resolve():
                 url, referer, expiry = resolve_signed(
@@ -3180,11 +3143,11 @@ class Spider(Spider):
                 playback_headers = ({} if url.startswith('cenc://') else
                     {'User-Agent': _V5_PLAYER_UA, 'Referer': referer, 'Accept': '*/*',
                      'Accept-Encoding': 'identity'})
-                result = dict(empty, url=url, playUrl=url, header=playback_headers, status=200,
+                result = dict(empty, url=url, playUrl="", header=playback_headers, status=200,
                               series_id=sid, episode_id=vid, expires_at=expiry,
                               verification=('signed-cenc-local-proxy' if url.startswith('cenc://')
                                             else 'signed-cenc-decrypted-mp4'),
-                              msg='CENC 解密后本地播放；默认最高可用画质（1080p HEVC）')
+                              msg='CENC 解密后本地播放；自动选择可解码画质')
                 if url.startswith('cenc://'):
                     vm = _signed_model(vid)
                     alternatives = []
