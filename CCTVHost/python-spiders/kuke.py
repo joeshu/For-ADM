@@ -21,11 +21,14 @@
   抽取全通（art 诱饵识别、其余线路出直链 m3u8）；但本机出口到各视频
   CDN 全部被挡（ffzy/dytt/jpys 403“当前区域禁止访问”、fengbao 404），
   末端分片无法在本机验证——需手机实测（手机在国内，直连应通）。
-- 2026-12-01 晚真机反馈（App 1.105）：解出的 jpys/ffm 直链在手机上也
-  403（中继只带了 1 个头：Referer 有、User-Agent 无）。修复：播放结果
-  里同时带 User-Agent + Referer（与蜘蛛探活请求同款头）；本机对照实验
-  证明 403 与头无关（ffm 是地域挡、jpys 是 whip 签名与本机轮换出口 IP
-  对不上），所以手机仍须实测确认——头补齐只是去掉一个已知差异。
+- 2026-12-01 深夜真机反馈第二轮研究：播放结果的头已按浏览器行为补齐
+  （UA + Referer + Origin，见 _play_headers）。研究结论：jpys 的 whip 绑定
+  解析时出口 IP（本机每次解析 whip 都变：87.81.224.3 → 87.81.244.82 →
+  87.81.232.81，出口池 87.81.224–244，手机单出口 IP 时应能对上）；
+  ffm/dytt/feifei 的 403 在本机纯属地域挡（美国 Fastly 出口 IP），13 种头
+  组合结果全同；宿主中继收到 403 时会自动去掉 Referer/Origin 再试一次，
+  所以 Referer 本身不是手机 403 的主因——手机端仍须实测（VPN/代理/隐私
+  中继关掉，WiFi 与蜂窝各测一次）。
 """
 import re
 import time
@@ -381,11 +384,21 @@ class Spider(Spider):
             return True
         return False
 
-    def _play_headers(self, play_url):
-        """播放结果附带的头：与蜘蛛探活请求同款（浏览器 UA + 播放页 Referer）。
-        2026-12-01 真机 403 的教训：只带 Referer 时中继向上游的请求没有
-        User-Agent；宿主中继会原样转发这里的头。"""
-        return {"User-Agent": UA, "Referer": play_url}
+    def _play_headers(self, player_url, play_url=None):
+        """播放结果附带的头：按真浏览器 hls.js 在播放器页里取 m3u8 的请求头。
+        Referer 取播放器页 URL（iframe 跳转后的 rr.kukedy6.com/...php——
+        浏览器在该页里取 m3u8 时 Referer 就是它，不是 665dy 播放页），
+        Origin 取播放器页 origin；User-Agent 与蜘蛛探活请求同款。
+        宿主中继会原样转发这些头（cross-origin 安全头集合含 UA/Referer/
+        Origin），且收到 403 时会自动去掉 Referer/Origin 再试一次。"""
+        ref = player_url or play_url or ""
+        headers = {"User-Agent": UA}
+        if ref:
+            headers["Referer"] = ref
+            parts = urllib.parse.urlsplit(ref)
+            if parts.scheme and parts.netloc:
+                headers["Origin"] = "%s://%s" % (parts.scheme, parts.netloc)
+        return headers
 
     def playerContent(self, flag, video_id, vip_flags):
         result = {"parse": 0, "url": "", "header": {}}
@@ -424,7 +437,7 @@ class Spider(Spider):
                 continue  # 已证实的诱饵：分片是图片，不可播
             if time.monotonic() > deadline:
                 result["url"] = cand
-                result["header"] = self._play_headers(play_url)
+                result["header"] = self._play_headers(r2[1], play_url)
                 return result
             try:
                 req = urllib.request.Request(
@@ -437,18 +450,18 @@ class Spider(Spider):
                 if decoy is True:
                     continue
                 result["url"] = cand
-                result["header"] = self._play_headers(play_url)
+                result["header"] = self._play_headers(r2[1], play_url)
                 return result
             except urllib.error.HTTPError as exc:
                 if exc.code == 404:
                     continue  # 文件已死，试下一个
                 # 403 等：多半是本机出口地域被挡，手机上可能通，照样返回
                 result["url"] = cand
-                result["header"] = self._play_headers(play_url)
+                result["header"] = self._play_headers(r2[1], play_url)
                 return result
             except Exception:
                 # 超时/断连：无法判断，照样返回，手机端决定
                 result["url"] = cand
-                result["header"] = self._play_headers(play_url)
+                result["header"] = self._play_headers(r2[1], play_url)
                 return result
         return result
