@@ -6,25 +6,32 @@
 - 过墙：首页返回 HTTP 850 的 cdndefend JS 校验页，sha1 爆破取 cookie
   （期望约 1/65536 命中，爆破上限 200 万次），cookie 存于模块级变量，
   同进程内重复调用不再重复求解；cookie 失效（再次遇到挑战页）自动重解。
+  关键：墙把 cookie 绑在客户端出口 IP 上，求解与重试必须在同一条 TCP
+  连接上完成——本站请求（与 m3u8 探活）全部走按 host 复用的持久连接
+  （等价于 CLI 的 requests.Session keep-alive；urllib 每次新建连接，
+  出口 IP 一换就永远过不了墙）。连接断了重建后重解即可。
 - 详情：/detail/{id}.html，线路 + 分集；播放：/play/{vid}-{sid}-{nid}.html，
   playSource.src 即直链 m3u8（含 sign/timestamp，会过期，用时现取）。
 - 假线：部分线路是广告占位，分片只返回 "OK"，播放前先探活（取播放列表
   + 首个分片，要求分片 >1KB），假线跳过并换同集其它线路；全部失败返回
-  parse=0 空链接，永不走网页播放。
+  parse=0 空链接，永不走网页播放。注意：m3u8 直链 21302 只负责跳转到
+  11302，相对分片必须按跳转后的最终地址解析，按原地址解析分片只会
+  拿到 "OK"（真线也会被误判成假线）；播放页分集链接的 class 带
+  episode-item-active，解析时不能要求 class 恰好等于 episode-item。
 - 搜索：/search?k=&t=token，token 从页面 /search?k=..&t=.. 链接里取并缓存。
-本机验证状态见 ~/workspace/duse0-spider-2026-12-01/REPORT.md：
-2026-12-01 自本 VM 探活失败（出口代理 CONNECT 超时 25 秒），未拿到实测
-数据，须手机实测后才能去掉 [需手机测]。
+本机验证状态见 ~/workspace/duse0-fix-2026-12-01/REPORT.md：
+2026-12-02 同连接求解+重试已过墙，全链路本机实测通过（首页 200，79 条；
+分类/搜索/详情/播放页均 200；播放探活取到签名直链 m3u8 并确认首分片为
+真实媒体 2.1MB）；iPhone 首帧仍须手机实测后才能去掉 [需手机测]。
 """
 import hashlib
+import http.client
 import html as ihtml
 import json
 import re
 import ssl
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
 from base.spider import Spider
 
 HOST = "www.duse0.com"
@@ -34,7 +41,7 @@ UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
 )
-TIMEOUT = 12
+TIMEOUT = 25  # 与 CLI 默认超时一致；首连建连慢时 12 秒不够（本机实测 6.5–11.5 秒）
 # sha1 爆破上限：挑战要求 2 字节匹配，命中率约 1/65536，期望约 6.5 万次；
 # 200 万次上限在纯 Python 下约 2 秒，足够覆盖方差，失败即放弃不再硬算。
 SOLVE_MAX = 2_000_000
@@ -127,28 +134,95 @@ class Spider(Spider):
     def _ctx(self):
         return ssl._create_unverified_context()
 
+    # -- 持久连接：墙把 cookie 绑在客户端出口 IP 上，求解与重试必须在
+    # 同一条 TCP 连接上完成（等价于 CLI 的 requests.Session keep-alive；
+    # urllib 每次新建连接，出口 IP 一换就永远过不了墙）。连接断了重建
+    # 后重解即可；直连，不走环境代理（与 CLI 默认一致）。
+    def _conn_for(self, scheme, netloc):
+        """按 (scheme, host) 复用的持久连接；不存在时新建。"""
+        conns = getattr(self, "_conns", None)
+        if conns is None:
+            conns = self._conns = {}
+        key = (scheme, netloc)
+        conn = conns.get(key)
+        if conn is None:
+            if scheme == "https":
+                conn = http.client.HTTPSConnection(netloc, context=self._ctx(),
+                                                   timeout=self.timeout)
+            else:
+                conn = http.client.HTTPConnection(netloc, timeout=self.timeout)
+            conns[key] = conn
+        return conn
+
+    def _drop_conn(self, scheme, netloc):
+        conns = getattr(self, "_conns", None)
+        if not conns:
+            return
+        conn = conns.pop((scheme, netloc), None)
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+    def _http_get(self, url, headers=None, max_redirects=3):
+        """直连 GET：返回 (status, body, hdrs, final_url)。同一 host 的请求
+        复用同一条 TCP 连接；连接断了重建并重发一次；3xx 跟随 Location，
+        final_url 是跟随后的最终地址——播放列表里的相对分片必须按最终
+        地址解析（本站 21302 只负责跳转，分片在 11302 上；按原地址解析
+        分片只会拿到 "OK"）。永不抛错。"""
+        parts = urllib.parse.urlsplit(url)
+        scheme = (parts.scheme or "https").lower()
+        netloc = parts.netloc
+        path = parts.path or "/"
+        if parts.query:
+            path += "?" + parts.query
+        h = dict(headers or {})
+        cur_url = url
+        for _hop in range(max_redirects + 1):
+            status, body, hdrs, loc = 0, b"", [], None
+            for _attempt in range(2):
+                try:
+                    conn = self._conn_for(scheme, netloc)
+                    conn.request("GET", path, headers=h)
+                    resp = conn.getresponse()
+                    body = resp.read()
+                    status = resp.status
+                    hdrs = resp.getheaders()
+                    loc = resp.getheader("Location")
+                    break
+                except Exception:
+                    self._drop_conn(scheme, netloc)
+                    status, body, hdrs, loc = 0, b"", [], None
+                    if _attempt == 0:
+                        continue
+                    return 0, b"", [], cur_url
+            if status in (301, 302, 303, 307, 308) and loc:
+                nxt = urllib.parse.urljoin(cur_url, loc)
+                parts = urllib.parse.urlsplit(nxt)
+                scheme = (parts.scheme or scheme).lower()
+                netloc = parts.netloc
+                path = parts.path or "/"
+                if parts.query:
+                    path += "?" + parts.query
+                cur_url = nxt
+                continue
+            return status, body, hdrs, cur_url
+        return 0, b"", [], cur_url
+
     def _raw_get(self, url, referer=None, timeout=None):
         h = dict(self.headers)
         if referer:
             h["Referer"] = referer
         if _COOKIE:
             h["Cookie"] = "; ".join("%s=%s" % kv for kv in _COOKIE.items())
-        req = urllib.request.Request(url, headers=h)
-        try:
-            with urllib.request.urlopen(req, timeout=timeout or self.timeout,
-                                        context=self._ctx()) as resp:
-                for c in resp.headers.get_all("Set-Cookie") or []:
-                    m = re.match(r"([^=;]+)=([^;]*)", c)
-                    if m:
-                        _COOKIE[m.group(1)] = m.group(2)
-                return resp.status, resp.read()
-        except urllib.error.HTTPError as exc:
-            try:
-                return exc.code, exc.read()
-            except Exception:
-                return exc.code, b""
-        except Exception:
-            return 0, b""
+        status, body, hdrs, _final = self._http_get(url, headers=h)
+        for name, val in hdrs:
+            if name.lower() == "set-cookie":
+                m = re.match(r"([^=;]+)=([^;]*)", val)
+                if m:
+                    _COOKIE[m.group(1)] = m.group(2)
+        return status, body
 
     def _get(self, path, referer=None):
         """带过墙的 GET：遇到挑战页就地求解并重试，最多 3 轮。"""
@@ -253,7 +327,7 @@ class Spider(Spider):
             cut = chunk.find('<div class="episode-list-box"')
             seg = chunk[:cut] if cut > 0 else chunk
             eps = []
-            for m in re.finditer(r'<a\b([^>]*class="episode-item"[^>]*)>\s*<span>(.*?)</span>',
+            for m in re.finditer(r'<a\b([^>]*class="[^"]*\bepisode-item\b[^"]*"[^>]*)>\s*<span>(.*?)</span>',
                                  seg, re.S):
                 attrs, name = m.group(1), _strip_tags(m.group(2))
                 h = re.search(r'href="([^"]+)"', attrs)
@@ -331,15 +405,10 @@ class Spider(Spider):
         h = {"User-Agent": UA}
         if referer:
             h["Referer"] = referer
-        try:
-            req = urllib.request.Request(url, headers=h)
-            with urllib.request.urlopen(req, timeout=self.timeout,
-                                        context=self._ctx()) as resp:
-                if resp.status not in (200, 206):
-                    return ""
-                txt = resp.read().decode("utf-8", "replace")
-        except Exception:
+        code, raw, _hdrs, base = self._http_get(url, headers=h)
+        if code not in (200, 206):
             return ""
+        txt = raw.decode("utf-8", "replace")
         lines = [l.strip() for l in txt.splitlines() if l.strip()]
         if any(l.startswith("#EXT-X-STREAM-INF") for l in lines):
             best, best_bw = "", -1
@@ -349,35 +418,24 @@ class Spider(Spider):
                     bw = int(m.group(1)) if m else 0
                     nxt = lines[i + 1] if i + 1 < len(lines) else ""
                     if nxt and not nxt.startswith("#") and bw >= best_bw:
-                        best, best_bw = urllib.parse.urljoin(url, nxt), bw
+                        best, best_bw = urllib.parse.urljoin(base, nxt), bw
             if not best:
                 return ""
             url = best
-            try:
-                req = urllib.request.Request(url, headers=h)
-                with urllib.request.urlopen(req, timeout=self.timeout,
-                                            context=self._ctx()) as resp:
-                    if resp.status not in (200, 206):
-                        return ""
-                    txt = resp.read().decode("utf-8", "replace")
-            except Exception:
+            code, raw, _hdrs, base = self._http_get(url, headers=h)
+            if code not in (200, 206):
                 return ""
+            txt = raw.decode("utf-8", "replace")
             lines = [l.strip() for l in txt.splitlines() if l.strip()]
         segs = [l for l in lines if l and not l.startswith("#")]
         if not segs:
             return ""
-        seg = urllib.parse.urljoin(url, segs[0])
-        try:
-            req = urllib.request.Request(seg, headers=h)
-            with urllib.request.urlopen(req, timeout=self.timeout,
-                                        context=self._ctx()) as resp:
-                if resp.status not in (200, 206):
-                    return ""
-                data = resp.read()
-            if len(data) > 1024 and data.strip() != b"OK":
-                return url
-        except Exception:
+        seg = urllib.parse.urljoin(base, segs[0])
+        code, data, _hdrs, _fin = self._http_get(seg, headers=h)
+        if code not in (200, 206):
             return ""
+        if len(data) > 1024 and data.strip() != b"OK":
+            return url
         return ""
 
     # -- Spider 接口 ----------------------------------------------------
