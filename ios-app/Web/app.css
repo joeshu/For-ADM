@@ -754,3 +754,9 @@ html[data-theme="black"] .site-switch-btn.current{background:#1e293b;border-colo
 /* Round 6 Fast-Start Prefetch Telemetry & Sleep Timer Styling */
 .cockpit-badge.prefetch-ready{background:#16384c;color:#7dd3fc;border:1px solid #38bdf844}
 html[data-theme="white"] .detail-content .cockpit-badge.prefetch-ready{background:#e0f2fe;color:#0369a1;border-color:#0284c730}
+
+/* 2026-12-01 Optimization: watched episode badge & cross-site search panel */
+.episode.is-watched{opacity:.78;border-style:dashed}
+.episode.is-watched::after{content:'✓';font-size:10px;opacity:.7;margin-left:3px}
+.cross-site-panel{margin:14px 0 18px;padding:12px;border-radius:16px;background:var(--panel2);border:1px solid var(--border)}
+.cross-site-group+.cross-site-group{margin-top:16px;padding-top:14px;border-top:1px solid var(--border)}

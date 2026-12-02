@@ -30,6 +30,7 @@ export const NativeTransport={
   showAirPlay(frame){if(native())globalThis.webkit.messageHandlers.native.postMessage({id:'airplay',type:'airplay',frame});},
   layoutPlayer(context,frame){if(native())globalThis.webkit.messageHandlers.native.postMessage({id:"layout",type:"playerLayout",context,frame});},
   statusStyle(dark){if(native())globalThis.webkit.messageHandlers.native.postMessage({id:"theme",type:"statusStyle",dark:!!dark});},
+  toast(text){if(native()&&text)globalThis.webkit.messageHandlers.native.postMessage({id:"toast",type:"toast",text:String(text)});},
   native,
   async saveOfflineEpisode(key,title,url,headers={}){if(native())return post('offlineCacheSave',{key,title,url,headers});return {ok:false};},
   async listOfflineEpisodes(){if(native())return (await post('offlineCacheList')).items||[];return [];},
