@@ -684,24 +684,6 @@
       "type": "script"
     },
     {
-      "key": "joeshu.hawk.yingtan",
-      "name": "[需手机测]影探红果（PY）",
-      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/yingtan.py",
-      "type": "script"
-    },
-    {
-      "key": "joeshu.hawk.duse0",
-      "name": "[需手机测]毒舌电影（PY）",
-      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/duse0.py",
-      "type": "script"
-    },
-    {
-      "key": "joeshu.hawk.kuke",
-      "name": "[需手机测]酷客影院（PY）",
-      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/kuke.py",
-      "type": "script"
-    },
-    {
       "key": "joeshu.hawk.guoduo",
       "name": "[需手机测]果多短剧（PY）",
       "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/guoduo.py",
