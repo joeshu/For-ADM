@@ -672,6 +672,36 @@
       "type": "script"
     },
     {
+      "key": "joeshu.webox.sanhaodongman",
+      "name": "[通过]三号动漫",
+      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/sanhaodongman.js?v=1",
+      "type": "script"
+    },
+    {
+      "key": "joeshu.webox.xiaoyouzi",
+      "name": "[通过]小柚子",
+      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/xiaoyouzi.js?v=1",
+      "type": "script"
+    },
+    {
+      "key": "joeshu.webox.xiaohuangren",
+      "name": "[通过]小黄人",
+      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/xiaohuangren.js?v=1",
+      "type": "script"
+    },
+    {
+      "key": "joeshu.webox.fenzhu",
+      "name": "[通过]粉猪追剧",
+      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/fenzhu.js?v=1",
+      "type": "script"
+    },
+    {
+      "key": "joeshu.webox.mengtaiqi",
+      "name": "[通过]蒙太奇",
+      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/mengtaiqi.js?v=1",
+      "type": "script"
+    },
+    {
       "key": "joeshu.hawk.kxyy",
       "name": "[需手机测]开心影院（PY）",
       "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/kxyy.py",
@@ -687,6 +717,12 @@
       "key": "joeshu.hawk.guoduo",
       "name": "[需手机测]果多短剧（PY）",
       "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/guoduo.py",
+      "type": "script"
+    },
+    {
+      "key": "joeshu.webox.juzong",
+      "name": "[需手机测]剧踪影院",
+      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/juzong.js?v=1",
       "type": "script"
     },
     {
@@ -999,6 +1035,18 @@
       "key": "joeshu.hawk.porncgw",
       "name": "[通过]Porn吃瓜网（18+）（PY）",
       "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/porncgw.py",
+      "type": "script"
+    },
+    {
+      "key": "joeshu.webox.badnews",
+      "name": "[通过]badnews（18+）",
+      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/badnews.js?v=1",
+      "type": "script"
+    },
+    {
+      "key": "joeshu.webox.meiridasai",
+      "name": "[通过]每日大赛（18+）",
+      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/meiridasai.js?v=1",
       "type": "script"
     },
     {
