@@ -1050,6 +1050,12 @@
       "type": "script"
     },
     {
+      "key": "joeshu.webox.wushichigua",
+      "name": "[通过]51吃瓜（18+）",
+      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/wushichigua.js?v=1",
+      "type": "script"
+    },
+    {
       "key": "joeshu.douban-index",
       "name": "豆瓣片名索引（跨源搜索）",
       "api": "csp_DouDou",
