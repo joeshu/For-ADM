@@ -8,18 +8,18 @@
 //   discover/tv, search/multi, movie/<id>, tv/<id>. search/movie is rejected
 //   with 400 "TMDB 请求路径无效", use search/multi instead.)
 // - Posters: https://image.tmdb.org/t/p/w500 + poster_path.
-// Playback is NOT resolvable from a JS adapter: 洛雪TV is a TMDB
-// recommendation + paste-a-URL parser (parse-page.js). A title has no direct
-// stream on the site; playback needs the user to paste an official platform
-// video URL and pick a parse route (/api/proxy.php?action=config), which then
-// plays in an iframe (/json-player.php?route=...&url=...&grant=, grant from
-// POST /api/playback-grant.php with a CSRF token) or a third-party parser
-// page (e.g. https://svip.qlplayer.cyou/?url=...). /api/json-parse.php and
-// /api/playback-session.php hang from this machine. resolveResource
-// therefore throws a clear error instead of fabricating a play URL;
-// home/catalog/search/detail all work and the adapter is a browse-only source.
+// Playback: the site's own player resolves a title through its configured
+// collection sources (/api/proxy.php?action=search&wd=<title> lists every
+// source's match; action=detail&source=<src>&id=<id> returns the episode
+// list). Sources mj/jl/fy/360zy/dytt/ik/md return direct m3u8 URLs, so
+// resolveResource replays that flow and returns the direct link (parse=0).
+// Only the qilin source returns official platform page URLs (v.qq.com etc.),
+// which need the site's json-player grant flow; those are skipped here —
+// if no direct-link source has the title, resolveResource throws a clear
+// error instead of fabricating a play URL. Verified 2026-12-13: mj 仙逆
+// episode 1 m3u8 returns a real #EXTM3U playlist (HTTP 200).
 var Source={id:'luoxue',name:'洛雪TV',origin:'https://tv.lxyy.club'};
-var CCTVHostMetadata={id:'joeshu.'+Source.id,title:'洛雪TV',author:'joeshu',site:Source.origin,version:'0.1.0',requiredVersion:'0.0.1',description:'洛雪TV：TMDB 推荐片单与详情；本站是推荐+解析站，不提供直连播放地址，仅作浏览。',detailCacheDuration:0,
+var CCTVHostMetadata={id:'joeshu.'+Source.id,title:'洛雪TV',author:'joeshu',site:Source.origin,version:'0.2.0',requiredVersion:'0.0.1',description:'洛雪TV：TMDB 推荐片单与详情；播放经站内采集源（mj/jl 等）取直链 m3u8，官采源仅有平台页地址时无法播放。',detailCacheDuration:0,
  modules:[{id:'home',title:'首页推荐',functionName:'loadHome',cacheDuration:300,params:[]},
  {id:'catalog',title:'分类片库',functionName:'loadCatalog',cacheDuration:60,params:[{name:'channelId',title:'分类',type:'enumeration',value:'movie',enumOptions:[{title:'电影',value:'movie'},{title:'剧集',value:'tv'}]},{name:'page',title:'页码',type:'page',value:'1'}]},
  {id:'searchList',title:'搜索影片',functionName:'search',cacheDuration:0,params:[{name:'keyword',title:'片名',type:'input',description:'例如：仙逆、凡人修仙传'},{name:'page',title:'页码',type:'page',value:'1'}]},
@@ -31,7 +31,7 @@ var LxUA='Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605
 function lxText(s){return String(s==null?'':s).replace(/<[^>]*>/g,'').trim();}
 function lxCover(path){if(!path)return '';path=String(path);if(/^https?:\/\//.test(path))return path;if(path.charAt(0)!=='/')path='/'+path;return LxImg+path;}
 function lxVodLink(media,id){return LxSite+'/__cctvhost__/luoxue/vod?media='+encodeURIComponent(media)+'&id='+encodeURIComponent(String(id));}
-function lxEpLink(media,id,ep){return LxSite+'/__cctvhost__/luoxue/episode?media='+encodeURIComponent(media)+'&id='+encodeURIComponent(String(id))+'&ep='+encodeURIComponent(String(ep));}
+function lxEpLink(media,id,ep,off){var u=LxSite+'/__cctvhost__/luoxue/episode?media='+encodeURIComponent(media)+'&id='+encodeURIComponent(String(id))+'&ep='+encodeURIComponent(String(ep));if(off)u+='&off='+encodeURIComponent(String(off));return u;}
 function lxPage(p){var n=Number(p||1);if(!Number.isSafeInteger(n)||n<1||n>500)throw new Error('页码无效');return n;}
 async function lxGet(path,page){
  var url=LxSite+'/api/tmdb.php?path='+encodeURIComponent(path)+'&api_key=server-configured&language=zh-CN';
@@ -110,21 +110,90 @@ async function loadDetail(link){
  }else{
   var seasons=Array.isArray(d.seasons)?d.seasons:[];
   if(!seasons.length)throw new Error('该剧集暂无季信息');
+  // off = 该季之前各季的总集数：采集源分集是全季平铺列表，播某季从 off 处取。
+  var offBySeason={},acc=0;
+  seasons.forEach(function(s){
+   var num=Number(s.season_number);
+   if(num>=1){offBySeason[num]=acc;acc+=Number(s.episode_count)||0;}
+   else offBySeason[num]=0;
+  });
   item.episodeItems=seasons.map(function(s){
    var num=Number(s.season_number);
    var name=num===0?'特别篇':'第'+num+'季';
    if(s.episode_count)name+='（共'+s.episode_count+'集）';
-   return {id:lxEpLink(media,id,num),type:'url',link:lxEpLink(media,id,num),title:name,coverUrl:item.coverUrl,mediaType:'tv'};
+   return {id:lxEpLink(media,id,num,offBySeason[num]||0),type:'url',link:lxEpLink(media,id,num,offBySeason[num]||0),title:name,coverUrl:item.coverUrl,mediaType:'tv'};
   });
  }
  return item;
 }
+var LxDirectSources=['mj','jl','fy','360zy','dytt','ik','md'];
+var LxMediaRe=/\.(m3u8|mp4|mkv|flv|mov|webm)(\?[^#]*)?$/i;
+var LxSearchCache={};
+function lxNormTitle(s){return String(s||'').replace(/[\s　·•・:：\-—_()（）\[\]【】"'“”‘’!！?？.,，。/\\]+/g,'').toLowerCase();}
+async function lxProxySearch(title){
+ var key=lxNormTitle(title);
+ if(LxSearchCache[key])return LxSearchCache[key];
+ var url=LxSite+'/api/proxy.php?action=search&wd='+encodeURIComponent(title)+'&page=1';
+ var r=await CCTVHttp.get(url,{headers:{Accept:'application/json, text/plain, */*','User-Agent':LxUA}});
+ var status=r.statusCode||r.status;
+ if(status!==200)throw new Error('洛雪TV 搜索接口暂不可用（HTTP '+status+'）');
+ var d=r.data;
+ if(typeof d==='string'){try{d=JSON.parse(d);}catch(e){throw new Error('洛雪TV 返回了无效数据');}}
+ if(!d||d.success===false)throw new Error('洛雪TV 请求被拒绝：'+lxText(d&&d.message||''));
+ if(!Array.isArray(d.results))throw new Error('洛雪TV 搜索数据异常');
+ LxSearchCache[key]=d.results;
+ return d.results;
+}
+async function lxProxyDetail(source,id){
+ var url=LxSite+'/api/proxy.php?action=detail&source='+encodeURIComponent(source)+'&id='+encodeURIComponent(String(id));
+ var r=await CCTVHttp.get(url,{headers:{Accept:'application/json, text/plain, */*','User-Agent':LxUA}});
+ var status=r.statusCode||r.status;
+ if(status!==200)throw new Error('洛雪TV 详情接口暂不可用（HTTP '+status+'）');
+ var d=r.data;
+ if(typeof d==='string'){try{d=JSON.parse(d);}catch(e){throw new Error('洛雪TV 返回了无效数据');}}
+ if(!d||d.success===false||!Array.isArray(d.details)||!d.details.length)throw new Error('洛雪TV 采集源无此片');
+ return d.details[0];
+}
 async function resolveResource(params){
- throw new Error('洛雪TV 暂不提供公开播放地址：本站是 TMDB 推荐站，播放需在原站粘贴官方平台视频链接后走解析线路，不提供可直接播放的地址。');
+ var link=String((params&&params.link)||'');
+ var m=link.match(/[?&]media=(movie|tv)&id=(\d+)/);
+ if(!m)throw new Error('请选择洛雪TV 组件内的影片');
+ var media=m[1],id=m[2];
+ var offM=link.match(/[?&]off=(\d+)/);
+ var off=offM?Number(offM[1])||0:0;
+ var d=await lxGet(media+'/'+id,0);
+ var title=lxText(d.title||d.name||'');
+ if(!title)throw new Error('洛雪TV 详情缺少标题');
+ var results=await lxProxySearch(title);
+ var want=lxNormTitle(title);
+ var exact=results.filter(function(x){return x&&lxNormTitle(x.name)===want;});
+ var loose=exact.length?exact:results.filter(function(x){return x&&x.name&&(lxNormTitle(x.name).indexOf(want)>=0||want.indexOf(lxNormTitle(x.name))>=0);});
+ var pool=loose.length?loose:results;
+ pool.sort(function(a,b){
+  var pa=LxDirectSources.indexOf(a.source),pb=LxDirectSources.indexOf(b.source);
+  if(pa<0)pa=99;if(pb<0)pb=99;
+  return pa-pb;
+ });
+ var tried=[];
+ for(var i=0;i<Math.min(pool.length,6);i++){
+  var cand=pool[i];
+  if(!cand||!cand.id||LxDirectSources.indexOf(cand.source)<0)continue;
+  try{
+   var det=await lxProxyDetail(cand.source,cand.id);
+   var eps=[];
+   (det.episodes||[]).forEach(function(g){(g.episodes||[]).forEach(function(e){if(e&&e.url)eps.push(e.url);});});
+   if(!eps.length)continue;
+   var idx=media==='movie'?0:off;
+   if(idx<0||idx>=eps.length)idx=0;
+   var url=eps[idx];
+   if(url&&LxMediaRe.test(url))return {url:url};
+  }catch(e){tried.push(cand.source+':'+(e&&e.message||e));}
+ }
+ throw new Error('洛雪TV：该片在直链采集源无可播地址'+(tried.length?'（'+tried.join('；')+'）':'')+'，请换片或在原站播放。');
 }
 
 // BEGIN COLLECTION RUNTIME
-var CollectionConfig={"description":"洛雪TV · TMDB 推荐 · 仅提供片单与详情","poster":"https://joeshu.github.io/yqk-forward-widget/collection-poster.png","guide":"洛雪TV：首页/分类/搜索/详情走站内 TMDB 代理；本站是推荐+解析站，不提供直连播放地址，详情页仅作片单浏览。"};
+var CollectionConfig={"description":"洛雪TV · TMDB 推荐 · 采集源直链播放","poster":"https://joeshu.github.io/yqk-forward-widget/collection-poster.png","guide":"洛雪TV：首页/分类/搜索/详情走站内 TMDB 代理；播放经站内采集源取直链（mj/jl 等），个别影片仅官采平台页地址、暂无法直连。"};
 // Common presentation and request lifecycle. Site parsers and permissions remain in their adapters.
 var CollectionCooldownUntil=0;
 (function collectionInstall(root) {

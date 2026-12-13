@@ -11,6 +11,7 @@
 # ============================================================================
 
 import base64
+import html as html_lib
 import json
 import re
 import sys
@@ -318,6 +319,10 @@ class Spider(BaseSpider):
                     res.append((name, url))
 
         content = (post.get('content') or {}).get('rendered') or ''
+        # WP content HTML-encodes the quotes around the jwplayer URL
+        # (id=&#8217;https://...&#8242;); decode entities first or the
+        # shortcode regex can never match and detail comes back empty.
+        content = html_lib.unescape(content)
         for m in self.RE_SHORTCODE.finditer(content):
             push(self._mp4_variants(unquote(m.group(1)), '直连'))
         if res:
@@ -327,6 +332,7 @@ class Spider(BaseSpider):
             html = self._get('{}/{}/'.format(self.siteUrl, slug))
         except Exception:
             html = content
+        html = html_lib.unescape(html)
 
         m = self.RE_LINK_KISKKH.search(html)
         if m:
@@ -398,6 +404,12 @@ class Spider(BaseSpider):
                   'Referer': self.kissasian + '/',
                   'Origin': self.kissasian}
 
+        # nizu.top 直链有防盗链: 只有 Referer 为本站才返回 200 video/mp4,
+        # 其他/无 Referer 一律 403 ("Thanks You")。直连 mp4/m3u8 与 m.php
+        # 代理一律带本站 Referer, 否则手机端播不了。
+        if 'nizu.top' in url:
+            header = {'User-Agent': self.UA, 'Referer': self.siteUrl + '/'}
+
         if 'ok.ru' in url and 'nizu' not in url:
             try:
                 j = self._json('{}?url={}'.format(self.okWorker, quote(url, safe='')))
@@ -409,6 +421,8 @@ class Spider(BaseSpider):
 
         if url.endswith('.m3u8') or 'hls' in url or 'm.php' in url:
             header = {'User-Agent': self.UA}
+            if 'nizu.top' in url:
+                header['Referer'] = self.siteUrl + '/'
         return {'parse': 0, 'playUrl': '', 'url': url, 'header': header}
 
     def localProxy(self, param):

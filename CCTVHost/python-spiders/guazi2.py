@@ -18,12 +18,57 @@ import random
 import re
 import sys
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 from Crypto.Cipher import AES, PKCS1_v1_5
 from Crypto.PublicKey import RSA
 from Crypto.Util.Padding import pad, unpad
 
 sys.path.append('..')
 from base.spider import Spider as BaseSpider
+
+
+# 2026-12-13 修复: 后端存活, 但 requests 10 秒读超时屡屡失败(TTFB 约 8 秒);
+#   改走 urllib 直传(timeout 30 秒), init 不再联网探 host/取 token(懒认证),
+#   api_request 增加域名轮询 + 业务码过期重认证。token 失败返回 False, 不抛错。
+class _AuthExpired(Exception):
+    pass
+
+
+class _Resp:
+    def __init__(self, status, body):
+        self.status_code = status
+        self._body = body or b""
+        self.text = self._body.decode("utf-8", errors="ignore")
+
+    def json(self):
+        return json.loads(self.text)
+
+
+def _urllib_post(url, data=None, headers=None, timeout=30):
+    body = urllib.parse.urlencode(data).encode("utf-8") if isinstance(data, dict) else (data or b"")
+    if isinstance(body, str):
+        body = body.encode("utf-8")
+    req = urllib.request.Request(url, data=body or b"", headers=headers or {}, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            raw = r.read()
+            # 服务端见 Accept-Encoding: gzip 会回 gzip 体, urllib 不自动解压, 在此解开
+            if r.headers.get("Content-Encoding", "") == "gzip" and raw[:2] == b"\x1f\x8b":
+                try:
+                    import gzip as _gzip
+                    raw = _gzip.decompress(raw)
+                except Exception:
+                    pass
+            return _Resp(r.status, raw)
+    except urllib.error.HTTPError as e:
+        try:
+            return _Resp(e.code, e.read())
+        except Exception:
+            return _Resp(e.code, b"")
+    except Exception:
+        return None
 
 
 class Spider(BaseSpider):
@@ -79,6 +124,7 @@ t5lYKfpe8k83ZA==
         self.device_key = ""
         self.registered = False
         self.token_ready = False
+        self._host_idx = 0
         self.cache = {}
         self.cache_timeout = 300
         self.header = {}
@@ -87,13 +133,16 @@ t5lYKfpe8k83ZA==
         return self.name
 
     def init(self, extend=""):
-        self.host = self.find_available_host()
+        # 懒初始化: 不联网探 host、不取 token(慢出口下探活 5 个域名要几十秒);
+        # 首个业务请求再懒认证, 失败域名由 api_request 轮询切换。
+        self.host = self.API_HOSTS[0]
+        self._host_idx = 0
         self.load_auth()
-        try:
-            self.ensure_token()
-        except Exception as e:
-            print(f"初始化 token 失败: {e}")
         self.header = self.build_headers()
+
+    def _rotate_host(self):
+        self._host_idx = (self._host_idx + 1) % len(self.API_HOSTS)
+        self.host = self.API_HOSTS[self._host_idx]
 
     def find_available_host(self):
         headers = {
@@ -127,7 +176,8 @@ t5lYKfpe8k83ZA==
             "PackageName": "com.ae06aebdbb.y286327f5a.ofe849883320260517",
             "Ver": "3.0.3.2",
             "api-ver": "3.0.3.2",
-            "Accept-Encoding": "gzip",
+            # 注意: 不要发 Accept-Encoding: gzip。本机出口会截断 gzip 大响应
+            # (indexList 约 18KB, urllib 读到一半断连); 不声明则服务端回明文, 正常。
         }
 
     def homeContent(self, filter):
@@ -405,43 +455,87 @@ t5lYKfpe8k83ZA==
 
     def ensure_token(self):
         if self.token_ready and self.token:
-            return
-        if not self.token:
-            if self.registered:
-                self.sign_in()
-            else:
-                self.sign_up()
+            return True
         try:
-            self.apply_auth(
+            if not self.token:
+                if self.registered:
+                    if not self.sign_in():
+                        # 设备登录失败(设备未登记/已失效): 换新设备重新注册
+                        print("设备登录失败, 换新设备重新注册...")
+                        self.device_id = str(864150060000000 + random.randint(0, 9999))
+                        self.device_key = os.urandom(20).hex().upper()
+                        self.registered = False
+                        self.save_auth()
+                        if not self.sign_up():
+                            return False
+                else:
+                    if not self.sign_up():
+                        return False
+            if not self.apply_auth(
                 self.api_request(
                     "/App/Authentication/Authenticator/refresh",
                     {},
                     auth_path=True,
                     retry=0,
                 )
-            )
-        except Exception:
-            if not self.registered:
-                raise
-            self.sign_in()
+            ):
+                # 存盘旧 token 刷新失败(过期/失效): 重新注册再刷新一次
+                print("旧 token 刷新失败, 重新注册...")
+                self.token = ""
+                self.token_id = ""
+                self.registered = False
+                self.token_ready = False
+                if not self.sign_up():
+                    return False
+                if not self.apply_auth(
+                    self.api_request(
+                        "/App/Authentication/Authenticator/refresh",
+                        {},
+                        auth_path=True,
+                        retry=0,
+                    )
+                ):
+                    return False
+        except Exception as e:
+            print(f"ensure_token 失败: {e}")
+            self.token_ready = False
+            self.token = ""
+            return False
         self.token_ready = True
         self.header = self.build_headers()
+        return True
 
     def sign_up(self):
-        result = self.api_request(
-            "/App/Authentication/Device/signUp",
-            {
-                "new_key": self.device_key,
-                "old_key": self.DEVICE_OLD_KEY,
-                "phone_type": 1,
-                "code": "",
-            },
-            auth_path=True,
-            retry=0,
-        )
-        self.apply_auth(result)
-        self.registered = True
-        self.save_auth()
+        # 设备号只有 1 万个取值, 新设备可能撞上已注册的设备号(403"用户已经存在"):
+        # 此时换一个新设备号重注册, 最多 3 次。
+        for _try in range(3):
+            try:
+                result = self.api_request(
+                    "/App/Authentication/Device/signUp",
+                    {
+                        "new_key": self.device_key,
+                        "old_key": self.DEVICE_OLD_KEY,
+                        "phone_type": 1,
+                        "code": "",
+                    },
+                    auth_path=True,
+                    retry=0,
+                )
+            except Exception as e:
+                if ("已经存在" in str(e) or "403" in str(e)) and _try < 2:
+                    print("设备号已存在, 换新设备号重注册...")
+                    self.device_id = str(864150060000000 + random.randint(0, 9999))
+                    self.device_key = os.urandom(20).hex().upper()
+                    self.registered = False
+                    self.save_auth()
+                    continue
+                return False
+            if not self.apply_auth(result):
+                return False
+            self.registered = True
+            self.save_auth()
+            return True
+        return False
 
     def sign_in(self):
         result = self.api_request(
@@ -453,19 +547,20 @@ t5lYKfpe8k83ZA==
             auth_path=True,
             retry=0,
         )
-        self.apply_auth(result)
+        return bool(self.apply_auth(result))
 
     def apply_auth(self, result):
         if not isinstance(result, dict):
-            raise Exception(f"Token 获取失败: {result}")
+            return False
         new_token = str(result.get("token", "") or "")
         if not new_token:
-            raise Exception(f"Token 获取失败: {result}")
+            return False
         self.token = new_token
         new_token_id = str(result.get("app_user_id", "") or "")
         if new_token_id:
             self.token_id = new_token_id
         self.save_auth()
+        return True
 
     # ---------------- crypto / request ----------------
     def aes_encrypt(self, text, key, iv):
@@ -500,18 +595,36 @@ t5lYKfpe8k83ZA==
             params = {}
         if auth_path is None:
             auth_path = str(path).startswith("/App/Authentication/")
-        if not auth_path:
-            self.ensure_token()
+        if not auth_path and not self.ensure_token():
+            raise Exception("token 获取失败")
+        reauthed = False
+        last_err = None
+        for _attempt in range(3):
+            try:
+                return self._api_request_once(path, params, auth_path)
+            except _AuthExpired as e:
+                last_err = e
+                if reauthed or auth_path:
+                    break
+                print("业务码过期, 清 token 重认证一次...")
+                reauthed = True
+                self.token_ready = False
+                self.token = ""
+                if not self.ensure_token():
+                    break
+            except Exception as e:
+                last_err = e
+                print(f"请求失败 [{path}] @{self.host}: {e}, 换域名重试")
+                self._rotate_host()
+        raise Exception(f"请求失败 [{path}]: {last_err}")
 
+    def _api_request_once(self, path, params, auth_path):
         request_params = dict(params)
         if "token" in request_params:
             request_params["token"] = self.token
         if "token_id" in request_params:
             request_params["token_id"] = self.token_id
 
-        json_params = json.dumps(request_params, ensure_ascii=False, separators=(",", ":"))
-        # Java Json.toJson 通常不强制 separators；服务端一般容忍空格
-        # 为兼容性，用默认 dumps 更接近常见 JSON
         json_params = json.dumps(request_params, ensure_ascii=False)
         request_key = self.aes_encrypt(json_params, self.AES_KEY, self.AES_IV)
         t = str(int(time.time()))
@@ -538,7 +651,16 @@ t5lYKfpe8k83ZA==
 
         headers = self.build_headers()
         url = f"{self.host}{path}"
-        resp = self.post(url, headers=headers, data=body, timeout=22)
+        resp = _urllib_post(url, data=body, headers=headers, timeout=30)
+        if resp is None:
+            # urllib 在大响应上偶发截断(IncompleteRead); 改走宿主 requests 再试一次
+            # (requests 对大体完整, 但读超时钳制 10 秒, 只作 urllib 失败后的补救)
+            try:
+                resp = self.post(url, data=body, headers=headers, timeout=10)
+            except Exception:
+                resp = None
+        if resp is None:
+            raise Exception("传输失败(超时/断连)")
         status = getattr(resp, "status_code", 0)
         if int(status) != 200:
             raise Exception(f"API HTTP {status}: {path}")
@@ -551,11 +673,7 @@ t5lYKfpe8k83ZA==
 
         code = response.get("code")
         if code is not None and int(code) != 200:
-            if retry < 1 and not auth_path:
-                self.token_ready = False
-                self.ensure_token()
-                return self.api_request(path, params, auth_path=auth_path, retry=retry + 1)
-            raise Exception(f"请求失败: {response}")
+            raise _AuthExpired(f"业务码 {code}: {str(response)[:200]}")
 
         data = response.get("data") or {}
         encrypted_data = data.get("response_key") or ""
@@ -564,7 +682,7 @@ t5lYKfpe8k83ZA==
             # 某些 auth 接口可能直接返回
             if isinstance(data, dict) and data.get("token"):
                 return data
-            raise Exception(f"响应缺少加密字段: {response}")
+            raise Exception(f"响应缺少加密字段: {str(response)[:200]}")
 
         key_info = json.loads(self.rsa_decrypt(key_data))
         decrypted = self.aes_decrypt(encrypted_data, key_info["key"], key_info["iv"])

@@ -68,12 +68,6 @@
       "type": "script"
     },
     {
-      "key": "joeshu.sikv4k",
-      "name": "[综合影视·4K] 4K影视",
-      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/sikv4k.js?v=1",
-      "type": "script"
-    },
-    {
       "key": "joeshu.luoxue",
       "name": "[综合影视] 洛雪TV",
       "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/luoxue.js?v=1",
@@ -140,12 +134,6 @@
       "type": "script"
     },
     {
-      "key": "joeshu.hawk.dsxys8",
-      "name": "[综合影视] 大师兄影音（PY）",
-      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/dsxys8.py",
-      "type": "script"
-    },
-    {
       "key": "joeshu.hawk.aigua",
       "name": "[综合影视] 爱瓜TV（PY）",
       "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/aigua.py",
@@ -173,12 +161,6 @@
       "key": "joeshu.hawk.shijietingshu",
       "name": "[听书] 世界听书（PY）",
       "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/shijietingshu.py",
-      "type": "script"
-    },
-    {
-      "key": "joeshu.hawk.juxiafan",
-      "name": "[短剧] 剧下饭（PY）",
-      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/juxiafan.py",
       "type": "script"
     },
     {
@@ -566,12 +548,6 @@
       "type": "script"
     },
     {
-      "key": "joeshu.hawk.dsxyuansheng",
-      "name": "[综合影视·APP原生] 大师兄原生（PY）",
-      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/dsxyuansheng.py",
-      "type": "script"
-    },
-    {
       "key": "joeshu.hawk.bocaiyuan",
       "name": "[综合影视] 菠菜园（PY）",
       "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/bocaiyuan.py",
@@ -600,21 +576,9 @@
       "type": "script"
     },
     {
-      "key": "joeshu.hawk.yongye",
-      "name": "[综合影视] 永夜（PY）",
-      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/yongye.py",
-      "type": "script"
-    },
-    {
       "key": "joeshu.hawk.duoduo2",
       "name": "[综合影视] 多多影视2（PY）",
       "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/duoduo2.py",
-      "type": "script"
-    },
-    {
-      "key": "joeshu.hawk.kxyy",
-      "name": "[综合影视] 开心影院（PY）",
-      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/kxyy.py",
       "type": "script"
     },
     {

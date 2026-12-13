@@ -485,7 +485,13 @@ class Spider(A):
             if bid in self._ty_miss:      # 会话内已确认拾音盘没有, 直接走原生
                 LOG('拾音盘已知无此书, 走275原生: %s' % book.get('bookTitle'))
             else:
-                hit = self._tyMatch(book.get('bookTitle', ''), book.get('bookAnchor') or '')
+                try:
+                    hit = self._tyMatch(book.get('bookTitle', ''), book.get('bookAnchor') or '')
+                except Exception as e:
+                    # 拾音盘搜索接口已变 (400 "请输入正确的搜索码"): 搜索失败
+                    # 不能炸掉整个详情, 按"未匹配"走 275 原生章节兜底。
+                    LOG('拾音盘搜索异常, 走275原生: %s' % e)
+                    hit = None
                 if hit:
                     ty_id = str(hit['id'])
                     self._album_map[bid] = ty_id
@@ -617,7 +623,14 @@ class Spider(A):
         try:
             self._boot()
             seen = set()
-            for it in self._tySearch(key) or []:
+            try:
+                ty_items = self._tySearch(key) or []
+            except Exception as e:
+                # 拾音盘搜索接口已变 (400 "请输入正确的搜索码"): 只丢拾音盘
+                # 结果, 继续用 275 官方搜索补, 别让整个搜索返回空。
+                LOG('拾音盘搜索失败(走275搜索): %s' % e)
+                ty_items = []
+            for it in ty_items:
                 name = it.get('title') or ''
                 seen.add(re.sub(r'\s+', '', name))
                 S['list'].append({

@@ -78,6 +78,10 @@ ROUTE_ALIAS = {
     "http":        "下载线路",
 }
 
+# 直链判定：只有带媒体后缀的 URL 才是直链（量子主线路的 /share/ 落地页、
+# 第三方视频页都不算）。详情与播放解析共用此规则，永不返 parse=1。
+_DIRECT_MEDIA_RE = re.compile(r"\.(m3u8|mp4|flv)(\?|#|$)", re.I)
+
 # ── 顶级分类（与图片一致：精选/电视剧/电影/综艺/动漫/短剧/体育）───────────
 # type_id "featured" 特殊处理：不过滤类型，展示最新内容
 CLASSES = [
@@ -335,6 +339,23 @@ class Spider(Spider):
                     all_froms.append(f.strip())
                     all_urls.append(u.strip())
 
+        # 只保留直链分集：量子主线路返回的是 /share/ 落地页（playerContent
+        # 会因此回 parse=1，违反“只返直链”规则），整组丢弃；同理过滤每组内
+        # 非直链的单集。全部被滤掉时 vod_play_url 为空，detailContent 按原
+        # 逻辑返回 {"list": []}（无直链可播，不造假线路）。
+        kept_froms, kept_urls = [], []
+        for f, u in zip(all_froms, all_urls):
+            eps = []
+            for seg in u.split("#"):
+                if "$" not in seg:
+                    continue
+                ep_url = seg.split("$", 1)[1].strip()
+                if _DIRECT_MEDIA_RE.search(ep_url):
+                    eps.append(seg)
+            if eps:
+                kept_froms.append(f)
+                kept_urls.append("#".join(eps))
+
         return {
             "vod_id":       str(item.get("vod_id", "")),
             "vod_name":     item.get("vod_name",    "未知"),
@@ -346,8 +367,8 @@ class Spider(Spider):
             "vod_actor":    item.get("vod_actor",   ""),
             "vod_director": item.get("vod_director",""),
             "vod_content":  content,
-            "vod_play_from": self._alias_routes("$$$".join(all_froms)),
-            "vod_play_url":  "$$$".join(all_urls),
+            "vod_play_from": self._alias_routes("$$$".join(kept_froms)),
+            "vod_play_url":  "$$$".join(kept_urls),
         }
 
     # ============================================================
@@ -482,10 +503,11 @@ class Spider(Spider):
                 "format":      "application/x-mpegURL" if is_m3u8 else "",
                 "contentType": "application/x-mpegURL" if is_m3u8 else "",
             }
+        # 非直链（/share/ 落地页等）：返回空地址、parse=0，永不走网页播放。
         return {
-            "parse":  1,
+            "parse":  0,
             "playUrl": "",
-            "url":    play_url,
+            "url":    "",
             "header": {"User-Agent": UA, "Referer": HOST + "/"},
         }
 

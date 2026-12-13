@@ -1,24 +1,25 @@
-/* 映像星球 CCTVHost 适配器：MacCMS（mxpro 模板）公开目录/详情/直链。
- * 站点：https://www.yxxq50.cc（镜像站之一；yxxq.top 与 51/52/53 镜像返回
- * 同款“备用入口”落地页，50 号镜像为完整内容站）。
- * 实站验证 2026-11-13（本机可达）：
- *  - 首页、分类 /list/{1:电影,2:电视剧,3:综艺,4:动漫,39:短剧}.html、搜索
- *    /search/{关键词}-------------.html、详情 /html/*.html 均正常；
- *    搜索“仙逆”14 条，首条即仙逆（166 集）。
- *  - 分页被服务端忽略（/list/1-2.html 与第 1 页内容完全相同），故
- *    loadCatalog 只取第 1 页。
- *  - 详情页 5 条线路（TX线路/4K高清/线路①/线路②/线路⑨），播放页
- *    player_aaaa 的 url 即直链 m3u8（dytt/bfzy/ok/1080zyk 四条）；
- *    TX线路（qq）为腾讯视频页面，无直链，resolveResource 会明确报错，
- *    请切换其他线路。
- *  - 播放地址为原站直给的 m3u8；本机探测：四条直链 403/404（CDN 地理封锁
- *    或 dated 路径过期），最终播放需 iPhone 实测。
+/* 映像星球 CCTVHost 适配器：新版 mxpro 前端（v2 JSON API + 服务端渲染列表）。
+ * 站点：https://www.yxxq38.cc（2026-12-13 起 yxxq50.cc 全站 302 到
+ * /route-transfer 访问线路页，最优镜像为 yxxq38.cc；旧 /html/、/list/、
+ * /search/、/play/ 路由与 player_aaaa 均已下线）。
+ * 新协议（均实测于 2026-12-13，本机 GET 可达；POST 本机出口被拦未验）：
+ *  - 每次请求须带 ?_rt=1（否则 302 回 route-transfer 页）；无 Cookie 也可通。
+ *  - 首页/分类为服务端渲染 HTML：卡片 <a href="/v/{id}-v.html">，
+ *    分类页 /t/{1:电影,2:电视剧,3:综艺,4:动漫,36:短剧,20:纪录片}/?page=N。
+ *  - 搜索 GET /api/v2/page/search?wd={词} → data.payload.items[]。
+ *  - 详情 GET /api/v2/page/detail?id={id}&ads=0 → data.vod + data.playlist[]，
+ *    每条线路 {line_id, line_name/play_from, episodes[{url_id, episode_no,
+ *    episode_name}]}，无直链字段（只有 host 域名）。
+ *  - 播放 POST /api/v2/vods/{vod}/play/ticket {vod_id,line_id,url_id,
+ *    source_vod_id} 取 token，再 POST /api/v2/play/resolve {token} 取
+ *    data.play_url（m3u8 直链）；只返直链，永不 parse=1。
+ *  - 旧站直链多为 403/404（CDN 地域封锁或过期路径），最终播放需 iPhone 实测。
  * 广告卡（/go/ad/）只出现在边栏/热搜，不进入任何列表。 */
-var Source={"id":"yingxiang","name":"映像星球","origin":"https://www.yxxq50.cc","version":"0.1.0"};
-var CCTVHostMetadata={id:'joeshu.'+Source.id,title:Source.name,author:'joeshu',site:Source.origin,version:'0.1.0',requiredVersion:'0.0.1',description:'映像星球公开目录与详情，直链 m3u8；TX线路为第三方视频页面，无直连地址。',detailCacheDuration:0,
+var Source={"id":"yingxiang","name":"映像星球","origin":"https://www.yxxq38.cc","version":"0.2.0"};
+var CCTVHostMetadata={id:'joeshu.'+Source.id,title:Source.name,author:'joeshu',site:Source.origin,version:'0.2.0',requiredVersion:'0.0.1',description:'映像星球 v2 API：公开目录与详情，ticket+resolve 取直链 m3u8。',detailCacheDuration:0,
  modules:[
   {id:'home',title:'首页推荐',functionName:'loadHome',cacheDuration:60,params:[]},
-  {id:'category',title:'分类片库',functionName:'loadCatalog',cacheDuration:0,params:[{name:'channelId',title:'分类',type:'enumeration',value:'1',enumOptions:[{title:'电影',value:'1'},{title:'电视剧',value:'2'},{title:'综艺',value:'3'},{title:'动漫',value:'4'},{title:'短剧',value:'39'}]},{name:'page',title:'页码',type:'page',value:'1'}]},
+  {id:'category',title:'分类片库',functionName:'loadCatalog',cacheDuration:0,params:[{name:'channelId',title:'分类',type:'enumeration',value:'1',enumOptions:[{title:'电影',value:'1'},{title:'电视剧',value:'2'},{title:'综艺',value:'3'},{title:'动漫',value:'4'},{title:'短剧',value:'36'},{title:'纪录片',value:'20'}]},{name:'page',title:'页码',type:'page',value:'1'}]},
   {id:'searchList',title:'搜索影片',functionName:'search',cacheDuration:0,params:[{name:'keyword',title:'片名',type:'input'},{name:'page',title:'页码',type:'page',value:'1'}]},
   {id:'resolveResource',title:'播放线路',type:'stream',functionName:'resolveResource',cacheDuration:0,params:[]}
  ],search:{title:Source.name+'搜索',functionName:'search',params:[{name:'keyword',title:'片名',type:'input'},{name:'page',title:'页码',type:'page',value:'1'}]}};
@@ -30,34 +31,67 @@ var siteQueryValue=function(link,key){var re=new RegExp('[?&]'+key+'=([^&#]*)');
 var siteLink=function(kind,values){var q=Object.keys(values).map(function(k){return encodeURIComponent(k)+'='+encodeURIComponent(String(values[k]));}).join('&');return Source.origin+'/__cctvhost__/'+Source.id+'/'+kind+'?'+q;};
 var UA='Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
 
-async function siteGetHtml(url){
-  var r=await CCTVHttp.get(url,{headers:{'User-Agent':UA,'Referer':Source.origin+'/'},timeout:15000});
-  var html=typeof r.data==='string'?r.data:'';
-  if(!html)throw Error(Source.name+'返回空页面');
-  return html;
+/* 每次请求都带 ?_rt=1：不带会被 302 到 /route-transfer 访问线路页。
+ * 若仍拿到线路页，从其 cfg 里读 optimalHost 换镜像重试一次。 */
+function siteWithRt(url){
+  if(url.indexOf('_rt=')>=0)return url;
+  return url+(url.indexOf('?')>=0?'&_rt=1':'?_rt=1');
 }
-/* 首页/分类/搜索卡片有两种样式：
- *  <a href="/html/VID.html" title="片名" class="module-poster-item …">
- *  <a href="/html/VID.html" class="module-card-item-poster">（片名在 img alt）
- * 只认带海报图的卡片锚点；纯文字链接（相关推荐）会被跳过，不会误占去重。 */
+async function siteGetHtml(url){
+  var tried={};
+  for(var attempt=0;attempt<2;attempt++){
+    var r=await CCTVHttp.get(siteWithRt(url),{headers:{'User-Agent':UA,'Referer':Source.origin+'/'},timeout:15000});
+    var html=typeof r.data==='string'?r.data:'';
+    if(!html)throw Error(Source.name+'返回空页面');
+    if(html.indexOf('<title>映像星球 · 访问线路</title>')>=0||html.indexOf('"optimalHost"')>=0){
+      var om=html.match(/"optimalHost":"(www\.yxxq\d+\.cc)"/);
+      var host=om?om[1]:'';
+      var next=host&&('https://'+host);
+      if(next&&next!==Source.origin&&!tried[next]){
+        tried[next]=1;Source.origin=next;
+        url=url.replace(/^https:\/\/[^/]+/,next);
+        continue;
+      }
+      throw Error(Source.name+'返回访问线路页，请稍后重试');
+    }
+    return html;
+  }
+  throw Error(Source.name+'返回访问线路页，请稍后重试');
+}
+async function siteGetJson(url){
+  var r=await CCTVHttp.get(siteWithRt(url),{headers:{'User-Agent':UA,'Referer':Source.origin+'/'},timeout:15000});
+  var d=r.data;
+  if(typeof d==='string'){try{d=JSON.parse(d);}catch(_){throw Error(Source.name+'接口返回非 JSON');}}
+  if(!d||typeof d!=='object'||d.code!==0)throw Error(Source.name+'接口返回异常');
+  return d.data||{};
+}
+async function sitePostJson(url,body){
+  var r=await CCTVHttp.post(siteWithRt(url),JSON.stringify(body),{headers:{'User-Agent':UA,'Referer':Source.origin+'/','Content-Type':'application/json'},timeout:15000});
+  var d=r.data;
+  if(typeof d==='string'){try{d=JSON.parse(d);}catch(_){throw Error(Source.name+'接口返回非 JSON');}}
+  if(!d||typeof d!=='object'||d.code!==0)throw Error(Source.name+'接口返回异常');
+  return d.data||{};
+}
+/* 首页/分类卡片（新版）：
+ *  <a href="/v/{id}-v.html" title="片名" class="module-poster-item …">
+ *  封面在 <img src="https://…">（无 data-original），片名亦见
+ *  .module-poster-item-title；纯文字链接（相关推荐）会被跳过。 */
 function siteParseCards(html){
   var out=[],seen=Object.create(null);
-  var re=/<a href="(\/html\/[A-Za-z0-9]+\.html)"([^>]*)>/g,m;
+  var re=/<a href="(\/v\/(\d+)-v\.html)"([^>]*)>/g,m;
   while((m=re.exec(html))){
-    var href=m[1];if(seen[href])continue;
-    var attrs=m[2],win=html.slice(m.index,m.index+2600);
+    var href=m[1],vid=m[2];if(seen[href])continue;
+    var attrs=m[3],win=html.slice(m.index,m.index+2600);
     var title='';
     var ta=attrs.match(/title="([^"]+)"/);if(ta)title=siteText(ta[1]);
     var cover='';
-    var im=win.match(/data-original="([^"]+)"|src="(https?:\/\/[^"]+)"|src="(\/[^"]+)"/);
-    if(im)cover=im[1]||im[2]||im[3]||'';
+    var im=win.match(/<img[^>]+src="(https?:\/\/[^"]+)"/);
+    if(im)cover=im[1];
     if(!title){var al=win.match(/alt="([^"]+)"/);if(al)title=siteText(al[1]);}
     if(!title){var ti=win.match(/module-poster-item-title">([^<]+)</);if(ti)title=siteText(ti[1]);}
     if(!title||!cover)continue;
     seen[href]=1;
-    if(cover.charAt(0)==='/')cover=Source.origin+cover;
     var note=win.match(/<div class="module-item-note">([^<]*)<\/div>/);
-    var vid=href.replace(/^\/html\/|\.html$/g,'');
     var link=siteLink('vod',{id:vid});
     out.push({id:link,type:'url',link:link,title:title,coverUrl:cover,posterPath:cover,
       description:note?siteText(note[1]):'',mediaType:'tv'});
@@ -65,63 +99,66 @@ function siteParseCards(html){
   return out;
 }
 async function loadHome(){
-  return siteParseCards(await siteGetHtml(Source.origin+'/')).slice(0,60);
+  return siteParseCards(await siteGetHtml(Source.origin+'/?_rt=1')).slice(0,60);
 }
 async function loadCatalog(p){
   p=p||{};var cid=String(p.channelId||'1'),page=sitePage(p.page);
-  if(['1','2','3','4','39'].indexOf(cid)<0)throw Error('分类无效');
-  if(page>1)return []; /* 服务端忽略分页参数，第 2 页与第 1 页内容完全相同。 */
-  var items=siteParseCards(await siteGetHtml(Source.origin+'/list/'+cid+'.html'));
+  if(['1','2','3','4','36','20'].indexOf(cid)<0)throw Error('分类无效');
+  var items=siteParseCards(await siteGetHtml(Source.origin+'/t/'+cid+'/?page='+page));
   var mediaType=cid==='1'?'movie':'tv';
   items.forEach(function(x){x.mediaType=mediaType;});
   return items.slice(0,60);
 }
 async function search(p){
   p=p||{};var kw=siteText(p.keyword);if(!kw)return [];
-  var items=siteParseCards(await siteGetHtml(Source.origin+'/search/'+encodeURIComponent(kw)+'-------------.html'));
-  return items.slice(0,60);
+  var page=sitePage(p.page);
+  var data=await siteGetJson(Source.origin+'/api/v2/page/search?wd='+encodeURIComponent(kw)+'&page='+page);
+  var items=(data.payload&&data.payload.items)||[];
+  return items.filter(function(v){return v&&v.vod_id&&v.vod_name;}).map(function(v){
+    var pic=v.vod_pic||((v.vod_pic_fallbacks||[])[0]||'');
+    var link=siteLink('vod',{id:String(v.vod_id)});
+    return {id:link,type:'url',link:link,title:String(v.vod_name),
+      coverUrl:pic,posterPath:pic,
+      description:[v.vod_year,v.vod_area].filter(Boolean).join(' · '),
+      mediaType:'tv',releaseDate:String(v.vod_year||'')};
+  }).slice(0,60);
 }
 async function loadDetail(link){
   link=typeof link==='string'?link:String(link&&link.link||'');
-  var vid=siteQueryValue(link,'id');if(!/^[A-Za-z0-9]+$/.test(vid))throw Error('影片链接不属于'+Source.name);
-  var html=await siteGetHtml(Source.origin+'/html/'+vid+'.html');
-  var title='',year='',area='',type='';
-  var tm=html.match(/<title>([^<]+)<\/title>/);
-  if(tm){var parts=siteText(tm[1]).split('·').map(siteText);
-    /* “仙逆 · 2023 · 大陆 · 动漫 · 在线观看 - 映像星球线路五十” */
-    if(parts.length>=4){title=parts[0];year=/^\d{4}$/.test(parts[1])?parts[1]:'';area=parts[2];type=parts[3];}}
-  if(!title){var jm=html.match(/"name":"((?:[^"\\]|\\.)*)"/);if(jm)title=siteText(jm[1]);}
+  var vid=siteQueryValue(link,'id');if(!/^\d+$/.test(vid))throw Error('影片链接不属于'+Source.name);
+  var data=await siteGetJson(Source.origin+'/api/v2/page/detail?id='+vid+'&ads=0');
+  var v=data.vod||{};
+  var title=siteText(v.vod_name||'');
   if(!title)throw Error('影片详情缺少标题');
-  var cover='';var og=html.match(/property="og:image" content="([^"]+)"/);if(og)cover=og[1];
-  if(!cover){var th=html.match(/"thumbnailUrl":"([^"]+)"/);if(th)cover=th[1];}
-  var desc='';var dm=html.match(/"description":"((?:[^"\\]|\\.)*)"/);if(dm)desc=siteText(dm[1].replace(/\\"/g,'"'));
-  /* 线路标签（data-dropdown-value）与分集面板（id="panel1"）按同一顺序出现。 */
-  var tabs=[];var tr=/data-dropdown-value="([^"]+)"/g,tm2;
-  while((tm2=tr.exec(html)))tabs.push(siteText(tm2[1]));
-  var starts=[];var pr=/<div class="module-list sort-list tab-list[^"]*" id="panel1">/g,pm;
-  while((pm=pr.exec(html)))starts.push(pm.index);
-  if(!starts.length)throw Error('影片详情没有可选分集');
+  var cover=v.vod_pic||((v.vod_pic_fallbacks||[])[0]||'');
+  var desc=siteText(v.vod_content||'');
+  var typeName=siteText(data.type_name||v.vod_class||'');
+  var playlist=Array.isArray(data.playlist)?data.playlist:[];
   var lines=[];
-  for(var i=0;i<starts.length;i++){
-    var seg=html.slice(starts[i],i+1<starts.length?starts[i+1]:starts[i]+40000);
-    var eps=[],seen={};
-    var er=/href="\/play\/([A-Za-z0-9]+)-(\d+)-(\d+)\.html"[^>]*>(?:<span>)?([^<]*)/g,em;
-    while((em=er.exec(seg))){
-      if(em[1]!==vid)continue;
-      var num=Number(em[3]);if(seen[num])continue;seen[num]=1;
-      eps.push({num:num,src:Number(em[2]),title:siteText(em[4])||('第'+num+'集')});
-    }
+  playlist.forEach(function(line){
+    if(!line||!Array.isArray(line.episodes)||!line.episodes.length)return;
+    var eps=[];
+    line.episodes.forEach(function(ep){
+      if(!ep||!(Number(ep.url_id)>0))return;
+      var num=Number(ep.episode_no)||eps.length+1;
+      eps.push({num:num,urlId:Number(ep.url_id),
+        title:siteText(ep.episode_name)||('第'+num+'集')});
+    });
+    if(!eps.length)return;
     eps.sort(function(a,b){return a.num-b.num;});
-    if(eps.length)lines.push({name:tabs[i]||('线路'+(i+1)),episodes:eps});
-  }
+    lines.push({name:siteText(line.line_name||line.play_from)||('线路'+(lines.length+1)),
+      lineId:Number(line.line_id)||0,
+      sourceVodId:Number(line.source_vod_id)||Number(vid),
+      episodes:eps});
+  });
   if(!lines.length)throw Error('影片详情没有可选分集');
   var nums={},all=[];
   lines.forEach(function(l){l.episodes.forEach(function(e){if(!nums[e.num]){nums[e.num]=1;all.push(e.num);}});});
   all.sort(function(a,b){return a-b;});
   var card={id:siteLink('vod',{id:vid}),type:'url',link:siteLink('vod',{id:vid}),title:title,
     coverUrl:cover,posterPath:cover,
-    description:[type,area,desc].filter(Boolean).join(' · '),
-    mediaType:type==='电影'?'movie':'tv',releaseDate:year};
+    description:[typeName,v.vod_area,desc].filter(Boolean).join(' · '),
+    mediaType:typeName==='电影'?'movie':'tv',releaseDate:String(v.vod_year||'')};
   card.episodeItems=all.map(function(num){
     var epTitle='';
     lines.forEach(function(l){if(!epTitle){var e=l.episodes.filter(function(x){return x.num===num;})[0];if(e)epTitle=e.title;}});
@@ -129,37 +166,37 @@ async function loadDetail(link){
     var children=[];
     lines.forEach(function(l){
       var e=l.episodes.filter(function(x){return x.num===num;})[0];
-      if(!e)return;
-      var link=siteLink('episode',{vod:vid,src:e.src,num:num,line:l.name});
+      if(!e||!(l.lineId>0))return;
+      var link=siteLink('episode',{vod:vid,line:l.lineId,url:e.urlId,src:l.sourceVodId,num:num,name:l.name});
       children.push({id:link,type:'url',link:link,title:l.name+' · '+epTitle});
     });
     var first=children[0];
+    if(!first)return null;
     return {id:first.id,type:'url',link:first.link,title:epTitle,coverUrl:cover,childItems:children};
-  });
+  }).filter(Boolean);
+  if(!card.episodeItems.length)throw Error('影片详情没有可选分集');
   return card;
 }
 async function resolveResource(p){
   p=p||{};var link=String(p.link||p.id||'');
-  var vod=siteQueryValue(link,'vod'),src=Number(siteQueryValue(link,'src')||0),num=Number(siteQueryValue(link,'num')||0);
-  var line=siteQueryValue(link,'line');
-  if(!/^[A-Za-z0-9]+$/.test(vod)||!(src>=1&&src<=9)||!(num>=1&&num<=999))throw Error('请选择'+Source.name+'组件内的分集');
-  var html=await siteGetHtml(Source.origin+'/play/'+vod+'-'+src+'-'+num+'.html');
-  var i=html.indexOf('var player_aaaa=');
-  if(i<0)throw Error('该分集暂无播放地址');
-  var start=html.indexOf('{',i);if(start<0)throw Error('播放地址解析失败');
-  var depth=0,j=start;
-  for(j=start;j<html.length;j++){
-    var c=html.charAt(j);
-    if(c==='{')depth++;else if(c==='}'){depth--;if(depth===0)break;}
-  }
-  var url='',from='',encrypt=0;
-  try{var d=JSON.parse(html.slice(start,j+1));url=String(d.url||'');from=String(d.from||'');encrypt=Number(d.encrypt||0);}catch(_){throw Error('播放地址解析失败');}
-  if(encrypt!==0)throw Error('该线路播放地址已加密，暂不支持');
+  var vod=siteQueryValue(link,'vod'),
+      lineId=Number(siteQueryValue(link,'line')||0),
+      urlId=Number(siteQueryValue(link,'url')||0),
+      src=Number(siteQueryValue(link,'src')||0),
+      num=Number(siteQueryValue(link,'num')||0);
+  var line=siteQueryValue(link,'name');
+  if(!/^\d+$/.test(vod)||!(lineId>0)||!(urlId>0)||!(num>=1&&num<=9999))throw Error('请选择'+Source.name+'组件内的分集');
+  var ticket=await sitePostJson(Source.origin+'/api/v2/vods/'+vod+'/play/ticket',
+    {vod_id:Number(vod),line_id:lineId,url_id:urlId,source_vod_id:src||Number(vod)});
+  var token=ticket&&ticket.token?String(ticket.token):'';
+  if(!token)throw Error('该分集暂无播放地址');
+  var resolved=await sitePostJson(Source.origin+'/api/v2/play/resolve',{token:token});
+  var url=resolved&&resolved.play_url?String(resolved.play_url):'';
   if(!url)throw Error('该分集暂无播放地址');
-  if(!/\.(m3u8|mp4)([?#]|$)/i.test(url))throw Error('该线路（'+(from||'第三方')+'）为第三方视频页面，无直连播放地址，请切换其他线路');
+  if(!/\.(m3u8|mp4)([?#]|$)/i.test(url))throw Error('该线路为第三方视频页面，无直连播放地址，请切换其他线路');
   var safe=siteSafeURL(url);
   if(!safe)throw Error('播放地址无效');
-  return [{name:line||from||'播放线路',url:safe,playerType:'app',customHeaders:{Referer:Source.origin+'/'}}];
+  return [{name:line||'播放线路',url:safe,playerType:'app',customHeaders:{Referer:Source.origin+'/'}}];
 }
 
 /* CCTVHost CatVod contract. This adapter is intentionally self-contained. */

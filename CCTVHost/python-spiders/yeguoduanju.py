@@ -242,6 +242,10 @@ class Spider(SpiderBase):
         self.options = {}
 
     def _fetch(self, target_url, data=None, referer="", headers_custom=None):
+        # 2026-12-13 修复: 本机出口下 urllib 读大响应必截断(约 32KB 处断连,
+        # homePage 78KB 永远拼不出完整 JSON); requests 实测 5/5 完整, 故优先
+        # 走宿主 requests(self.fetch/self.post, 超时由宿主钳制在 10 秒, 各重试 3 次),
+        # urllib 只作无 requests 环境的兜底(identity 编码 + 截断 partial + 30 秒超时)。
         if not target_url:
             return {"code": 0, "text": "", "bytes": b"", "err": "", "final_url": ""}
         if target_url.startswith("//"):
@@ -254,7 +258,6 @@ class Spider(SpiderBase):
             "Referer": referer if referer else (self.siteUrl + "/"),
             "Origin": self.siteUrl,
             "Accept": "application/json, text/plain, */*",
-            "Accept-Encoding": "gzip, deflate",
             "Connection": "keep-alive"
         }
         if headers_custom:
@@ -270,26 +273,56 @@ class Spider(SpiderBase):
             else:
                 req_data = data
 
-        for attempt in range(2):
+        if hasattr(self, "post") and hasattr(self, "fetch"):
+            for _attempt in range(3):
+                try:
+                    if req_data is None:
+                        r = self.fetch(target_url, headers=headers, timeout=12)
+                    else:
+                        r = self.post(target_url, data=req_data, headers=headers, timeout=12)
+                    code = int(getattr(r, "status_code", 0) or 0)
+                    raw = getattr(r, "content", b"") or b""
+                    if isinstance(raw, str):
+                        raw = raw.encode("utf-8", errors="ignore")
+                    text = raw.decode("utf-8", errors="ignore") if raw else (getattr(r, "text", "") or "")
+                    if raw or code == 200:
+                        return {"code": code, "text": text, "bytes": raw, "err": "",
+                                "final_url": getattr(r, "url", target_url) or target_url}
+                except Exception:
+                    continue
+
+        headers = dict(headers)
+        headers["Accept-Encoding"] = "identity"
+        for attempt in range(3):
             try:
                 req = urllib.request.Request(target_url, data=req_data, headers=headers)
-                with self.opener.open(req, timeout=10) as resp:
+                with self.opener.open(req, timeout=30) as resp:
                     code = resp.getcode()
                     final_url = resp.geturl()
-                    raw = resp.read()
+                    try:
+                        raw = resp.read()
+                    except Exception as e:
+                        raw = getattr(e, "partial", b"") or b""
                     enc = getattr(resp, "headers", {}).get("Content-Encoding", "")
                     if raw.startswith(b"\x1f\x8b") or enc == "gzip":
-                        raw = gzip.decompress(raw)
+                        try:
+                            raw = gzip.decompress(raw)
+                        except Exception:
+                            pass
                     elif enc == "deflate":
                         try:
                             raw = zlib.decompress(raw)
                         except Exception:
-                            raw = zlib.decompress(raw, -zlib.MAX_WBITS)
+                            try:
+                                raw = zlib.decompress(raw, -zlib.MAX_WBITS)
+                            except Exception:
+                                pass
                     try:
                         text = raw.decode("utf-8")
                     except Exception:
                         text = raw.decode("latin1", errors="ignore")
-                    return {"code": code, "text": text, "bytes": raw, "err": "", "final_url": final_url}
+                    if text:
+                        return {"code": code, "text": text, "bytes": raw, "err": "", "final_url": final_url}
             except urllib.error.HTTPError as e:
                 if attempt == 0 and e.code in (429, 451):
                     continue
@@ -300,33 +333,35 @@ class Spider(SpiderBase):
                     pass
                 return {"code": e.code, "text": "", "bytes": err_raw, "err": str(e), "final_url": target_url}
             except Exception as e:
-                if attempt == 0:
-                    continue
-                return {"code": -1, "text": "", "bytes": b"", "err": str(e), "final_url": target_url}
+                if attempt == 2:
+                    return {"code": -1, "text": "", "bytes": b"", "err": str(e), "final_url": target_url}
+                continue
 
         return {"code": -1, "text": "", "bytes": b"", "err": "timeout", "final_url": target_url}
 
     def _api_post(self, path, body=None):
         url = "%s%s" % (self.apiBase, path)
-        res = self._fetch(url, data=body or {})
-        text = res.get("text", "")
-        if not text:
-            return {}
-        try:
-            d = json.loads(text)
-        except Exception:
-            return {}
-
-        data_val = d.get("data")
-        if isinstance(data_val, str) and len(data_val) > 20:
+        for _attempt in range(2):
+            res = self._fetch(url, data=body or {})
+            text = res.get("text", "")
+            if not text:
+                continue
             try:
-                raw_cipher = base64.b64decode(data_val)
-                dec = aes_cbc_decrypt(raw_cipher, self.API_KEY, self.API_IV)
-                if dec:
-                    d["data"] = json.loads(dec.decode("utf-8", "ignore"))
+                d = json.loads(text)
             except Exception:
-                pass
-        return d
+                continue
+
+            data_val = d.get("data")
+            if isinstance(data_val, str) and len(data_val) > 20:
+                try:
+                    raw_cipher = base64.b64decode(data_val)
+                    dec = aes_cbc_decrypt(raw_cipher, self.API_KEY, self.API_IV)
+                    if dec:
+                        d["data"] = json.loads(dec.decode("utf-8", "ignore"))
+                except Exception:
+                    pass
+            return d
+        return {}
 
     def _unwrap(self, d):
         if not d:

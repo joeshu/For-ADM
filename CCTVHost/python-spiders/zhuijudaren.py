@@ -53,21 +53,8 @@ class Spider(Spider):
         self._c = {}
         self.s = requests.Session()
         self.s.headers.update({'user-agent': UA})
-        threading.Thread(target=self._warm, daemon=True).start()
-
-    def _warm(self):
-        for _, _, u in LINES:
-            try:
-                self.s.get(u + 'x', timeout=8)
-            except Exception:
-                pass
-        for tid, _ in TYPES:
-            t = CAT_T.get(tid)
-            if t:
-                try:
-                    self._catlist(S_CAT % (t, 1))
-                except Exception:
-                    pass
+        # 注意：不做后台 _warm 预热——预热线程与详情并发共用同一 Session，
+        # 在运行时的连接池上限下互相挤占、双双超时，导致详情 8 条线路全空。
 
     def _rq(self, url, headers=None, timeout=TO):
         for _ in range(2):
@@ -168,6 +155,17 @@ class Spider(Spider):
             for v in self._applist(1, 50):
                 if key and key in (v.get('vod_name') or ''):
                     out.append(self._item(v.get('vod_name'), v.get('vod_pic'), v.get('vod_remarks'), v.get('vod_year')))
+        if not out:
+            # APP 搜不到时退回量子源搜索直查
+            r = self._rq(S_LZ + quote(key or ''), None, TO)
+            if r is not None and r.status_code == 200:
+                try:
+                    for v in (r.json().get('list') or []):
+                        if v.get('vod_name'):
+                            out.append(self._item(v.get('vod_name'), v.get('vod_pic'),
+                                                  v.get('vod_remarks'), v.get('vod_year')))
+                except Exception:
+                    pass
         return {'list': out}
 
     def _pic(self, name):
@@ -310,9 +308,13 @@ class Spider(Spider):
         key = 'd:' + name
         if key in self._c:
             return self._c[key]
-        ex = ThreadPoolExecutor(max_workers=8)
+        # 并发上限 4：本机出口代理同时只放行约 5 路并发，8 路并行时全部
+        # 在 10 秒读超时里互相拖死（实测 8 路全 20 秒空手、5 路约 9 秒全通）。
+        ex = ThreadPoolExecutor(max_workers=4)
         fus = [ex.submit(self._line_eps, nm, tag, src, name) for nm, tag, src in LINES]
-        end = time.time() + 12
+        # 本机出口慢时单线路可达 6~18 秒（_rq 自带一次重试），12 秒总时限
+        # 会把已返回的线路也丢掉；放宽到 30 秒 + 补捞 8 秒/条。
+        end = time.time() + 30
         got, miss = {}, []
         for i, fu in enumerate(fus):
             try:
@@ -325,21 +327,26 @@ class Spider(Spider):
                 miss.append(i)
         for i in miss:
             try:
-                eps = fus[i].result(timeout=4)
+                eps = fus[i].result(timeout=8)
             except Exception:
                 eps = []
             if eps:
                 got[i] = eps
         lines = [(LINES[i][0], got[i]) for i in range(len(LINES)) if i in got]
         ex.shutdown(wait=False)
-        pic = ''
-        j = self._app('/index.php/ajax/suggest?mid=1&wd=' + quote(name))
-        for v in ((j or {}).get('list') or []):
-            if (v.get('name') or '').strip() == name:
-                pic = v.get('pic') or ''
-                break
+        # 海报优先走量子源（与线路同源）；无海报时再试一次 APP suggest
+        # 接口（单次 5 秒短试，失败即放弃，不阻塞详情返回）。
+        pic = self._pic(name)
         if not pic:
-            pic = self._pic(name)
+            try:
+                r = self.s.get(self.base + '/index.php/ajax/suggest?mid=1&wd=' + quote(name),
+                               headers=APP_HDR, timeout=5)
+                for v in ((r.json() or {}).get('list') or []):
+                    if (v.get('name') or '').strip() == name:
+                        pic = v.get('pic') or ''
+                        break
+            except Exception:
+                pass
         d = {'vod_id': vid, 'vod_name': name, 'vod_pic': pic, 'vod_content': name, 'vod_remarks': ''}
         if lines:
             d['vod_play_from'] = '$$$'.join(x[0] for x in lines)

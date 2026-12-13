@@ -424,9 +424,11 @@ class GuluClient:
         return True
 
     def boot(self):
+        # 2026-12-13 实测: 2.1.2/com.jymqfh.xee 已被服务端停用(api code 4612
+        # "当前客户端版本已停用或未登记");2.3.0/com.hehefankuai.app/230 可用(2.2.5/2.5.0 亦 4612)
         aid = self.android_id.decode()
-        device_info = pb_str(1, "咕噜咕噜") + pb_str(2, "2.1.2") \
-                    + pb_str(3, "com.jymqfh.xee") + pb_str(4, aid) + pb_str(5, "212")
+        device_info = pb_str(1, "咕噜咕噜") + pb_str(2, "2.3.0") \
+                    + pb_str(3, "com.hehefankuai.app") + pb_str(4, aid) + pb_str(5, "230")
         device_state = pb_str(1, aid) + pb_var(2, 0) + pb_str(3, "11") \
                      + pb_str(4, "Pixel 4") + pb_str(5, "google/redfin/redfin:11/RQ3A.211001.001") \
                      + pb_str(6, "google") + pb_str(7, "redfin") + pb_var(8, 0) \
@@ -950,10 +952,9 @@ class Spider(_BaseSpider):
         # 直播直链
         if id.startswith("http") and ".m3u8" in id:
             return {"parse": 0, "url": id, "header": {"User-Agent": UA}}
+        # http 直链一律 parse=0 直播(永不 parse=1; 非流媒体地址播不了即返回空, 不走网页解析)
         if id.startswith("http"):
-            is_stream = (".m3u8" in id) or ("m.php" in id)
-            return {"parse": 0 if is_stream else 1,
-                    "url": id, "header": {"User-Agent": UA}}
+            return {"parse": 0, "url": id, "header": {"User-Agent": UA}}
         cid = id
         if cid.startswith(("CO4K_", "rose_")) and "+" in cid and "%2B" not in cid:
             cid = cid.replace(" ", "+")

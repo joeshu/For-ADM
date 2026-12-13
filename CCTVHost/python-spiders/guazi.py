@@ -1,5 +1,9 @@
 # coding = utf-8
 #!/usr/bin/python
+# 2026-12-13 修复: 后端 5 个 API 域名均存活, 但本机出口下 requests 10 秒读超时
+#   屡屡失败(TTFB 约 8 秒); 改走 urllib 直传(timeout 30 秒, 不受宿主 requests
+#   10 秒上限钳制), 认证改为懒加载(构造时不再联网), 去掉失效硬编码 token
+#   兜底(旧 token 会毒化全部重试), get_data 单轮轮询域名 + 有限重认证。
 import re
 import sys
 import json
@@ -9,6 +13,8 @@ import hashlib
 import random
 import string
 import urllib.parse
+import urllib.request
+import urllib.error
 from Crypto.Cipher import AES
 from Crypto.Util.Padding import pad, unpad
 from Crypto.PublicKey import RSA
@@ -16,6 +22,42 @@ from Crypto.Cipher import PKCS1_v1_5
 from base.spider import Spider
 
 sys.path.append('..')
+
+
+class _Resp:
+    """urllib 响应小垫片, 兼容原先 requests 响应取法(status_code/json/text)。"""
+    def __init__(self, status, body):
+        self.status_code = status
+        self._body = body or b''
+        self.text = self._body.decode('utf-8', errors='ignore')
+
+    def json(self):
+        return json.loads(self.text)
+
+
+def _urllib_post(url, data=None, headers=None, timeout=30):
+    body = urllib.parse.urlencode(data).encode('utf-8') if isinstance(data, dict) else (data or b'')
+    if isinstance(body, str):
+        body = body.encode('utf-8')
+    req = urllib.request.Request(url, data=body or b'', headers=headers or {}, method='POST')
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            raw = r.read()
+            # 服务端见 Accept-Encoding: gzip 会回 gzip 体, urllib 不自动解压, 在此解开
+            if r.headers.get("Content-Encoding", "") == "gzip" and raw[:2] == b"\x1f\x8b":
+                try:
+                    import gzip as _gzip
+                    raw = _gzip.decompress(raw)
+                except Exception:
+                    pass
+            return _Resp(r.status, raw)
+    except urllib.error.HTTPError as e:
+        try:
+            return _Resp(e.code, e.read())
+        except Exception:
+            return _Resp(e.code, b'')
+    except Exception:
+        return None
 
 class Spider(Spider):
     def __init__(self):
@@ -79,8 +121,8 @@ t5lYKfpe8k83ZA==
         self.cache = {}
         self.cache_timeout = 300
 
-        # 初始化token
-        self.init_token()
+        # 懒认证: 构造时不联网, 首次业务请求再注册/刷新 token(旧版构造时
+        # init_token 在慢出口下重试风暴会拖垮整个调用)。
 
     def getName(self):
         return self.name
@@ -99,11 +141,12 @@ t5lYKfpe8k83ZA==
             self.refresh_token()
         except Exception as e:
             print(f"初始化token失败: {e}")
-            # 兜底使用原有硬编码（几乎没用）
-            self.token = '024212ef0975c5306a1434e113a46463.bc77313e11a248558a6ca244ca980944ec3421fa480c50e0229ad91f1cb15aea582603202cd71796885c9e5163e500f1b72f737059aff1ddb8beea47c5a331d6760540345b7f88b2302a0e6e09589f9dcf3ff9175d8c905f990203f5fc04748008ea7a366571cbf5b09509a873dcfba3cf1d5590385f5f7ef6e01d1850974aa220eb5178c89e61c24411af9b9a19435e.06fde789ece48d9b33c5dc857e04e9b5838f08264d928b87237d3476c4484b46'
+            # 不再用硬编码旧 token 兜底(已失效, 会毒化后续重试): 留空待重认证
+            self.token = ''
+            self.token_id = ''
 
     def sign_up(self):
-        """注册设备"""
+        """注册设备(设备号只有 1 万个取值, 撞号 403"用户已经存在"时换新设备号重注册, 最多 3 次)。"""
         print("注册新设备...")
         params = {
             "new_key": self.deviceKey,
@@ -111,9 +154,25 @@ t5lYKfpe8k83ZA==
             "phone_type": 1,
             "code": ""
         }
-        result = self._auth_request('/App/Authentication/Device/signUp', params)
-        self._apply_auth(result)
-        self.registered = True
+        for _try in range(3):
+            self.deviceKey = params["new_key"]
+            result = self._auth_request('/App/Authentication/Device/signUp', params)
+            if self._apply_auth(result):
+                self.registered = True
+                return
+            if getattr(self, '_last_code', None) == 403 and '已经存在' in getattr(self, '_last_msg', '') and _try < 2:
+                print("设备号已存在, 换新设备号重注册...")
+                self.deviceId = str(864150060000000 + random.randint(0, 9999))
+                self.deviceKey = ''.join(random.choices('0123456789ABCDEF', k=40))
+                self.header['deviceId'] = self.deviceId
+                params = {
+                    "new_key": self.deviceKey,
+                    "old_key": self.DEVICE_OLD_KEY,
+                    "phone_type": 1,
+                    "code": ""
+                }
+                continue
+            raise Exception("注册失败, 无 token 返回")
 
     def sign_in(self):
         """登录设备"""
@@ -123,24 +182,29 @@ t5lYKfpe8k83ZA==
             "old_key": self.DEVICE_OLD_KEY
         }
         result = self._auth_request('/App/Authentication/Device/signIn', params)
-        self._apply_auth(result)
+        if not self._apply_auth(result):
+            raise Exception("登录失败, 无 token 返回")
 
     def _apply_auth(self, result):
-        """从认证响应中提取token"""
+        """从认证响应中提取token, 成功 True / 失败 False(不抛错, 由上层决定重试/换域名)。"""
+        if not isinstance(result, dict):
+            return False
         new_token = result.get('token', '')
         if not new_token:
-            raise Exception("认证失败，无token返回: {}".format(result))
+            return False
         self.token = new_token
         new_token_id = result.get('app_user_id', '')
         if new_token_id:
             self.token_id = new_token_id
         print(f"获取token成功, token前缀: {self.token[:30]}...")
+        return True
 
     def refresh_token(self):
         """刷新token"""
         print("刷新token...")
         result = self._auth_request('/App/Authentication/Authenticator/refresh', {})
-        self._apply_auth(result)
+        if not self._apply_auth(result):
+            raise Exception("刷新失败, 无 token 返回")
 
     def _auth_request(self, path, params):
         """认证类请求（不需要ensure_token）"""
@@ -148,13 +212,21 @@ t5lYKfpe8k83ZA==
 
     # ---------- 业务请求核心（修复加密与签名） ----------
     def ensure_token(self):
-        """确保token有效，如未就绪则重新获取"""
-        if not self.token or not self.token_id:
+        """确保token有效, 如未就绪则重新获取; 成功 True / 失败 False(不抛错)。"""
+        if self.token and self.token_id:
+            return True
+        try:
             if self.registered:
                 self.sign_in()
             else:
                 self.sign_up()
             self.refresh_token()
+        except Exception as e:
+            print(f"ensure_token 失败: {e}")
+            self.token = ''
+            self.token_id = ''
+            return False
+        return bool(self.token)
 
     def _send_encrypted_request(self, data, path, is_auth=False):
         """
@@ -195,23 +267,39 @@ t5lYKfpe8k83ZA==
                 'ad_version': '1'
             }
 
-            # 5. 发送请求
+            # 5. 发送请求(urllib 直传 30 秒; 大响应偶发截断时改走宿主 requests 补救一次)
             url = f"{self.host}{path}"
-            response = self.post(url, headers=self.header, data=body, timeout=10)
+            response = _urllib_post(url, data=body, headers=self.header, timeout=30)
+            if response is None:
+                try:
+                    response = self.post(url, headers=self.header, data=body, timeout=10)
+                except Exception:
+                    response = None
 
+            if response is None:
+                print(f"请求失败 [{path}]: 传输失败(超时/断连)")
+                return None
             if response.status_code != 200:
-                raise Exception(f"HTTP {response.status_code}")
-
-            resp_json = response.json()
-            # 检查业务code（若不为200可能token过期）
+                print(f"请求失败 [{path}]: HTTP {response.status_code}")
+                return None
+            try:
+                resp_json = response.json()
+            except Exception:
+                print(f"请求失败 [{path}]: 响应非 JSON")
+                return None
+            # 检查业务code(若不为200可能token过期): 清 token, 由上层换域名/重认证
             if 'code' in resp_json and resp_json['code'] != 200:
-                print(f"业务错误码: {resp_json['code']}, 信息: {resp_json}")
-                # 如果不是认证请求，尝试重新获取token后重试一次（这里简单处理，外层get_data已有重试）
-                raise Exception("业务错误")
+                print(f"业务错误码: {resp_json['code']}, 信息: {str(resp_json)[:200]}")
+                self._last_code = resp_json.get('code')
+                self._last_msg = str(resp_json.get('msg', ''))
+                self.token = ''
+                self.token_id = ''
+                return None
 
             data_section = resp_json.get('data')
             if not data_section:
-                raise Exception("响应缺少data字段")
+                print(f"请求失败 [{path}]: 响应缺少data字段")
+                return None
 
             encrypted_response = data_section.get('response_key', '')
             encrypted_keys = data_section.get('keys', '')
@@ -229,7 +317,7 @@ t5lYKfpe8k83ZA==
             return None
 
     def get_data(self, data, path, use_cache=True):
-        """带重试和域名轮询的数据获取（保持原框架）"""
+        """单轮轮询域名(每域名 1 次), 全部失败才清 token 重认证再试一轮。"""
         try:
             cache_key = f"{path}_{hash(str(data))}" if use_cache else None
             if use_cache and cache_key in self.cache:
@@ -237,9 +325,8 @@ t5lYKfpe8k83ZA==
                 if time.time() - timestamp < self.cache_timeout:
                     return cached_data
 
-            for attempt in range(3):
-                tried = 0
-                while tried < len(self.hosts):
+            for _round in range(2):
+                for _ in range(len(self.hosts)):
                     self.host = self.hosts[self.host_index]
                     self.header['Referer'] = self.host
                     result = self._send_encrypted_request(data, path)
@@ -248,21 +335,13 @@ t5lYKfpe8k83ZA==
                         if use_cache and cache_key:
                             self.cache[cache_key] = (result, time.time())
                         return result
-
                     # 切换到下一个域名
                     self.host_index = (self.host_index + 1) % len(self.hosts)
-                    tried += 1
-
-                # 所有域名失败，尝试重新认证并重试
-                if attempt < 2:
-                    print("所有域名失败，尝试重新认证...")
-                    try:
-                        self.ensure_token()
-                    except:
-                        pass
-                    self.host_index = 0
-                else:
-                    break
+                if _round == 0:
+                    print("所有域名失败, 清 token 重认证后再试一轮...")
+                    self.token = ''
+                    self.token_id = ''
+                    self.registered = False
             return None
         except Exception as e:
             print(f"get_data异常: {e}")

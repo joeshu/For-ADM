@@ -31,6 +31,18 @@ CLIENT = {
     "x-ai-movie-protocol-version": "2026-07-05.library-v2.playback-v1",
 }
 
+def _is_media_url(url):
+    """resolve-line 有时会回封面图 URL (url_kind 仍谎报 mp4)。
+    只拦图片, 其余 http(s) 地址照旧放行, 避免误杀无后缀的直链。"""
+    low = str(url or "").split("?", 1)[0].split("#", 1)[0].lower()
+    if not low.startswith(("http://", "https://")):
+        return False
+    if low.endswith((".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".image")):
+        return False
+    if "~tplv-" in low and "image" in low:
+        return False
+    return True
+
 CATEGORIES = {
     "movie": "电影", "series": "电视剧", "short_drama": "短剧",
     "anime": "动漫", "variety": "综艺", "documentary": "纪录片",
@@ -233,22 +245,54 @@ class Spider(Spider):
         except Exception:
             pass
         j = self._req("GET", "/v1/playback/resolve/%s" % tok)
-        lines = j.get("line_options") or []
+        all_lines = j.get("line_options") or []
         wanted = str(flag or "")
         if wanted and wanted != "kanju":
-            picked = [l for l in lines if (l.get("provider_name") or "") == wanted]
-            lines = picked or lines
-        for lo in lines:
+            picked = [l for l in all_lines if (l.get("provider_name") or "") == wanted]
+            lines = picked or all_lines
+        else:
+            lines = all_lines
+        url = self._resolve_lines(lines)
+        if not url and lines is not all_lines:
+            # 指定线路无可用媒体 (只回图片 / 解析失败) 时改试其他线路,
+            # 否则点哪条线都只认那一条, 有媒体也播不了。
+            rest = [l for l in all_lines if l not in lines]
+            url = self._resolve_lines(rest)
+        if url:
+            return {"parse": 0, "url": url}
+        return {"url": ""}
+
+    def _resolve_lines(self, lines):
+        """逐条 resolve-line 取址, 只认媒体 URL。返回媒体地址或 ''。"""
+        tried, empty_streak = 0, 0
+        for lo in lines or []:
+            if tried >= 8:
+                break
             t = lo.get("url") or ""
             if t.startswith("resolve://"):
                 t = t[10:]
             if not t:
                 continue
+            tried += 1
             rj = self._req("POST", "/v1/playback/resolve-line", {"ticket": t})
             url = (rj.get("line") or {}).get("url") or ""
-            if url:
-                return {"parse": 0, "url": url}
-        return {"url": ""}
+            if not url:
+                # 连续两次解析无返回 = 服务端对本集系统性拒绝 (实测: 综艺特辑
+                # 全线 401 playback_user_session_required, 需登录后播放),
+                # 继续试剩下 20+ 条线只会空烧时间, 直接停。
+                empty_streak += 1
+                if empty_streak >= 2:
+                    break
+                continue
+            empty_streak = 0
+            # 部分官方源会把封面图当 url 返回 (如 .jpg~tplv-...-image.image,
+            # url_kind 却谎报 mp4): 这种"地址"不是媒体, 必须跳过换下一条线,
+            # 否则播放器拿到图片地址直接黑屏。上游 YJ 直链现已 403, 这条
+            # resolve-line 回退是当前唯一可用取址路径。
+            if not _is_media_url(url):
+                continue
+            return url
+        return ""
 
     def localProxy(self, param):
         return None

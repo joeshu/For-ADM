@@ -38,9 +38,11 @@ headerf = {
     "content-type": "application/json; charset=utf-8"
           }
 
-times = int(time.time() * 1000)
-
-data = {
+# 登录改为懒加载：导入模块时不联网；首次调 API 前登录并缓存 token。
+# 原先模块级登录一旦失败（超时/解密失败）整个蜘蛛无法导入，
+# 且详情接口非 200 时 detailContent 会因 data 未赋值抛 UnboundLocalError。
+_LOGIN_KEY = "B@ecf920Od8A4df7"
+_LOGIN_DEVICE = {
     "device": "2a50580e69d38388c94c93605241fb306",
     "package_name": "com.jz.xydj",
     "android_id": "ec1280db12795506",
@@ -49,25 +51,42 @@ data = {
     "last_update_time": 1752505243345,
     "report_link_url": "",
     "authorization": "",
-    "timestamp": times
-        }
+}
+_login_token_cache = {'token': None}
 
-plain_text = json.dumps(data, separators=(',', ':'), ensure_ascii=False)
 
-key = "B@ecf920Od8A4df7"
-key_bytes = key.encode('utf-8')
-plain_bytes = plain_text.encode('utf-8')
-cipher = AES.new(key_bytes, AES.MODE_ECB)
-padded_data = pad(plain_bytes, AES.block_size)
-ciphertext = cipher.encrypt(padded_data)
-encrypted = base64.b64encode(ciphertext).decode('utf-8')
+def _login_token():
+    if _login_token_cache['token']:
+        return _login_token_cache['token']
+    payload = dict(_LOGIN_DEVICE)
+    payload['timestamp'] = int(time.time() * 1000)
+    plain = json.dumps(payload, separators=(',', ':'), ensure_ascii=False)
+    cipher = AES.new(_LOGIN_KEY.encode('utf-8'), AES.MODE_ECB)
+    encrypted = base64.b64encode(cipher.encrypt(pad(plain.encode('utf-8'), AES.block_size))).decode('utf-8')
+    last_error = None
+    for _ in range(2):
+        try:
+            response = requests.post("https://u.shytkjgs.com/user/v3/account/login", headers=headerf, data=encrypted, timeout=20)
+            response_data = response.json()
+            token = (response_data.get('data') or {}).get('token')
+            if token:
+                _login_token_cache['token'] = token
+                return token
+            last_error = ValueError('登录接口未返回 token：%s' % (response.text[:200],))
+        except Exception as exc:  # noqa: BLE001 - 登录失败由调用方感知
+            last_error = exc
+    raise RuntimeError('%s登录失败：%s' % (STATION_NAME, last_error))
 
-response = requests.post("https://u.shytkjgs.com/user/v3/account/login", headers=headerf, data=encrypted)
-response_data = response.json()
-Authorization = response_data['data']['token']
+
+def _ensure_headerx():
+    if not headerx.get('authorization'):
+        headerx['authorization'] = _login_token()
+
+
+STATION_NAME = "七星短剧"
 
 headerx = {
-    'authorization': Authorization,
+    'authorization': '',
     'platform': '1',
     'version_name': '3.8.3.1'
           }
@@ -164,13 +183,14 @@ class Spider(Spider):
     def homeVideoContent(self):
         videos = []
 
+        _ensure_headerx()
         url= f'{xurl}/v1/theater/home_page?theater_class_id=1&class2_id=4&page_num=1&page_size=24'
-        detail = requests.get(url=url, headers=headerx)
+        detail = requests.get(url=url, headers=headerx, timeout=20)
         detail.encoding = "utf-8"
         if detail.status_code == 200:
             data = detail.json()
 
-            for vod in data['data']['list']:
+            for vod in (data.get('data') or {}).get('list') or []:
 
                 name = vod['theater']['title']
 
@@ -195,13 +215,14 @@ class Spider(Spider):
         result = {}
         videos = []
 
+        _ensure_headerx()
         url = f'{xurl}/v1/theater/home_page?theater_class_id={cid}&page_num={pg}&page_size=24'
-        detail = requests.get(url=url,headers=headerx)
+        detail = requests.get(url=url,headers=headerx, timeout=20)
         detail.encoding = "utf-8"
         if detail.status_code == 200:
             data = detail.json()
 
-            for vod in data['data']['list']:
+            for vod in (data.get('data') or {}).get('list') or []:
 
                 name = vod['theater']['title']
 
@@ -233,42 +254,62 @@ class Spider(Spider):
         xianlu = ''
         bofang = ''
 
+        _ensure_headerx()
         url = f'{xurl}/v2/theater_parent/detail?theater_parent_id={did}'
-        detail = requests.get(url=url, headers=headerx)
-        detail.encoding = "utf-8"
-        if detail.status_code == 200:
-            data = detail.json()
+        try:
+            detail = requests.get(url=url, headers=headerx, timeout=20)
+            detail.encoding = "utf-8"
+            data = detail.json() if detail.status_code == 200 else None
+        except Exception:
+            data = None
+        # data 未赋值/为 None（接口非 200、token 失效回 Unauthorized）时不再抛
+        # UnboundLocalError：退回备用线路，没有则返回空列表。
+        dd = data.get('data') if isinstance(data, dict) else None
+        if not isinstance(dd, dict):
+            dd = {}
 
-        url = 'https://fs-im-kefu.7moor-fs1.com/ly/4d2c3f00-7d4c-11e5-af15-41bf63ae4ea0/1732707176882/jiduo.txt'
-        response = requests.get(url)
-        response.encoding = 'utf-8'
-        code = response.text
+        try:
+            url = 'https://fs-im-kefu.7moor-fs1.com/ly/4d2c3f00-7d4c-11e5-af15-41bf63ae4ea0/1732707176882/jiduo.txt'
+            response = requests.get(url, timeout=20)
+            response.encoding = 'utf-8'
+            code = response.text
+        except Exception:
+            code = ''
         name = self.extract_middle_text(code, "s1='", "'", 0)
         Jumps = self.extract_middle_text(code, "s2='", "'", 0)
 
-        content = '剧情：' + data['data']['introduction']
+        content = '剧情：' + (dd.get('introduction') or '')
 
-        area = data['data']['desc_tags'][0]
+        tags = dd.get('desc_tags') or []
+        area = tags[0] if tags else ''
 
-        remarks = data['data']['filing']
+        remarks = dd.get('filing') or ''
 
         # 修复剧集只有一集的问题 - 检查theaters数据是否存在且不为空
-        if 'theaters' in data['data'] and data['data']['theaters']:
-            for sou in data['data']['theaters']:
-                id = sou['son_video_url']
-                name = sou['num']
+        if dd.get('theaters'):
+            for sou in dd['theaters']:
+                if not isinstance(sou, dict):
+                    continue
+                id = sou.get('son_video_url') or ''
+                name = sou.get('num') or ''
+                if not id:
+                    continue
                 bofang = bofang + str(name) + '$' + id + '#'
 
             bofang = bofang[:-1] if bofang.endswith('#') else bofang
             xianlu = '七星'
         else:
             # 如果没有theaters数据，检查是否有单个视频URL
-            if 'video_url' in data['data'] and data['data']['video_url']:
-                bofang = '1$' + data['data']['video_url']
+            if dd.get('video_url'):
+                bofang = '1$' + dd['video_url']
                 xianlu = '七星'
             else:
                 bofang = Jumps
                 xianlu = '1'
+
+        if not bofang:
+            result['list'] = videos
+            return result
 
         videos.append({
             "vod_id": did,
@@ -299,13 +340,14 @@ class Spider(Spider):
             "text": key
                   }
 
+        _ensure_headerx()
         url = f"{xurl}/v3/search"
-        detail = requests.post(url=url, headers=headerx, json=payload)
+        detail = requests.post(url=url, headers=headerx, json=payload, timeout=20)
         if detail.status_code == 200:
             detail.encoding = "utf-8"
             data = detail.json()
 
-            for vod in data['data']['theater']['search_data']:
+            for vod in ((data.get('data') or {}).get('theater') or {}).get('search_data') or []:
 
                 name = vod['title']
 

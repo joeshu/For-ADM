@@ -19,7 +19,11 @@ except ImportError:
     from base.spider import Spider
 
 KEY = 'yingtan4k'
-HOST = 'http://cms.lyyytv.cn'
+# CMS 基址：主站 cms.lyyytv.cn 与备用站 ytcms.lyyytv.cn（影探4K 官方配置同款域名）。
+# 两站内容相同；本机出口曾被其中一站整体拦截（返回 nginx 403 页），
+# 逐个试可提高在不同网络下的可用性。
+HOSTS = ['http://cms.lyyytv.cn', 'http://ytcms.lyyytv.cn']
+HOST = HOSTS[0]
 CMS_KEY = 'wP5bvxoc3yv7FoBQENFZuAF0EUYr4LTy'
 
 # 解析接口（fys.lyyytv.cn 放映室）
@@ -60,6 +64,8 @@ _4K_HOST_RE = re.compile(r'(?:^|\.)(?:ym4kjx|hd4kjx|sd4kjx|mm4kjx|mv4kjx|vk4kjx)
 
 _home_cache = {}
 _play_cache = {}
+# 当前可用的 CMS 主机下标（cms() 逐个试出可用主机后记住，下次优先用它）
+_cms_host_index = [0]
 
 
 def text(value):
@@ -91,6 +97,11 @@ def object_of(value):
 def get_json(url, headers=None, timeout=15):
     headers = HEADERS if headers is None else headers
     rsp = requests.get(url, headers=headers, timeout=timeout, allow_redirects=True)
+    text = rsp.text or ''
+    if text.lstrip().startswith('<'):
+        # 上游返回 HTML 错误页（如 nginx 403 拦截页）而非 JSON：明确报错，
+        # 不要当成“接口未返回有效 JSON”让调用方误判为站死。
+        raise Exception('影探4K：接口返回 HTML 错误页（疑似出口 IP 被拦截），请换网络或手机实测')
     try:
         data = object_of(rsp.json())
     except Exception:
@@ -103,16 +114,26 @@ def get_json(url, headers=None, timeout=15):
 def cms(path, params=None):
     params = params or {}
     query = urllib.parse.urlencode(params)
-    data = get_json('%s/api.php/app/%s?%s' % (HOST, path, query))
-    code = data.get('code')
-    if code is not None:
+    last_error = None
+    for attempt in range(len(HOSTS)):
+        host = HOSTS[(_cms_host_index[0] + attempt) % len(HOSTS)]
         try:
-            ok = int(code) in (1, 200)
-        except (TypeError, ValueError):
-            ok = False
-        if not ok:
-            raise Exception('影探4K：CMS 请求失败')
-    return data
+            data = get_json('%s/api.php/app/%s?%s' % (host, path, query))
+        except Exception as exc:
+            last_error = exc
+            continue
+        code = data.get('code')
+        if code is not None:
+            try:
+                ok = int(code) in (1, 200)
+            except (TypeError, ValueError):
+                ok = False
+            if not ok:
+                last_error = Exception('影探4K：CMS 请求失败')
+                continue
+        _cms_host_index[0] = HOSTS.index(host)
+        return data
+    raise last_error if last_error is not None else Exception('影探4K：CMS 请求失败')
 
 
 def decode_base64(value):

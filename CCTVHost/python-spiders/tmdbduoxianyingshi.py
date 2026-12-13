@@ -136,11 +136,11 @@ class Spider(BaseSpider):
         self._lock = threading.Lock()
         self._last_err = ""
         self._site_state = {}
-        self.softWait = 6.0
+        self.softWait = 30.0
         self.maxLines = 8
         self.probeLines = True
-        self.workers = 6
-        self.probeWait = 3.5
+        self.workers = 3
+        self.probeWait = 8.0
 
     def getName(self):
         return "TMDB多线影视"
@@ -164,11 +164,11 @@ class Spider(BaseSpider):
         self._cache = {}
         self._last_err = ""
         self._site_state = {}
-        self.softWait = 6.0
+        self.softWait = 30.0
         self.maxLines = 8
         self.probeLines = True
-        self.workers = 6
-        self.probeWait = 3.5
+        self.workers = 3
+        self.probeWait = 8.0
         if isinstance(extend, dict):
             if extend.get("tmdb_key"):
                 self.key = str(extend["tmdb_key"]).strip()
@@ -239,26 +239,33 @@ class Spider(BaseSpider):
     def _fetch(self, url, timeout=TIMEOUT):
         target = self._wrap(url)
         req = urllib.request.Request(target, headers=self.headers)
-        try:
-            with self.opener.open(req, timeout=timeout) as r:
-                raw = r.read()
-                if raw[:2] == b"\x1f\x8b":
-                    try:
-                        raw = gzip.decompress(raw)
-                    except Exception:
-                        pass
-                return r.status, raw
-        except urllib.error.HTTPError as e:
-            body = b""
+        # 出口抖动 (超时/截断 IncompleteRead) 是瞬时的: 单次失败就判站死会
+        # 让 21 站在慢网下全灭, 失败重试一次再定。
+        for attempt in range(2):
             try:
-                body = e.read()[:2000]
-            except Exception:
-                pass
-            self._last_err = "HTTP %s %s" % (e.code, url[:90])
-            return e.code, body
-        except Exception as e:
-            self._last_err = "%s %s" % (type(e).__name__, url[:90])
-            return 0, b""
+                with self.opener.open(req, timeout=timeout) as r:
+                    raw = r.read()
+                    if raw[:2] == b"\x1f\x8b":
+                        try:
+                            raw = gzip.decompress(raw)
+                        except Exception:
+                            pass
+                    return r.status, raw
+            except urllib.error.HTTPError as e:
+                body = b""
+                try:
+                    body = e.read()[:2000]
+                except Exception:
+                    pass
+                self._last_err = "HTTP %s %s" % (e.code, url[:90])
+                return e.code, body
+            except Exception as e:
+                self._last_err = "%s %s" % (type(e).__name__, url[:90])
+                if attempt == 0:
+                    time.sleep(0.5)
+                    continue
+                return 0, b""
+        return 0, b""
 
     def _json(self, url, timeout=TIMEOUT):
         code, raw = self._fetch(url, timeout)
@@ -413,9 +420,12 @@ class Spider(BaseSpider):
     def _api(self, prefix, wd):
         base = str(prefix).split("?")[0].rstrip("/")
         q = urllib.parse.quote(str(wd))
-        data = self._json("%s?ac=videolist&wd=%s" % (base, q), 7)
+        # 单站 API 在慢出口下常需 3-5s, 7s 超时 + 6s 整批等待会把全部 21 站
+        # 都判超时 (实测全站 "超时" 导致详情无播放地址)。放宽单站超时与
+        # 整批等待: 快网仍提前收满 8 线即停, 慢网也不至于全灭。
+        data = self._json("%s?ac=videolist&wd=%s" % (base, q), 12)
         if not isinstance(data, dict):
-            data = self._json("%s?ac=detail&wd=%s" % (base, q), 7)
+            data = self._json("%s?ac=detail&wd=%s" % (base, q), 12)
         if not isinstance(data, dict):
             return []
         return data.get("list") or []
@@ -559,7 +569,7 @@ class Spider(BaseSpider):
         rest = self._run_batch(self.sites, wants[0], want0, want1, year, self.softWait, out, "命中")
         if not out and len(wants) > 1:
             alt = (rest or self.sites)[:12]
-            self._run_batch(alt, wants[1], want0, want1, year, 3.0, out, "原名命中")
+            self._run_batch(alt, wants[1], want0, want1, year, 10.0, out, "原名命中")
         rank = {}
         for i, it in enumerate(self.sites):
             rank[it["name"]] = i
