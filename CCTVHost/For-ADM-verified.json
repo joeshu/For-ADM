@@ -1,0 +1,53 @@
+{
+  "name": "For-ADM 已实测可播（8 站）",
+  "sites": [
+    {
+      "key": "joeshu.hawk.jinpaiapp",
+      "name": "[综合影视·APP原生] 金牌APP（PY）",
+      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/jinpaiapp.py",
+      "type": "script"
+    },
+    {
+      "key": "joeshu.hawk.jinpaiapphuashiyingyuan",
+      "name": "[综合影视·APP原生] 金牌APP-华视影院（PY）",
+      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/jinpaiapphuashiyingyuan.py",
+      "type": "script"
+    },
+    {
+      "key": "joeshu.hawk.jinpaiyingyuan",
+      "name": "[综合影视] 金牌影院（PY）",
+      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/jinpaiyingyuan.py",
+      "type": "script"
+    },
+    {
+      "key": "joeshu.jianpian",
+      "name": "[综合影视] 荐片",
+      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jianpian.js?v=1",
+      "type": "script"
+    },
+    {
+      "key": "joeshu.hawk.hongguo",
+      "name": "[短剧] 红果短剧（PY）",
+      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/hongguo.py",
+      "type": "script"
+    },
+    {
+      "key": "joeshu.hawk.duboku",
+      "name": "[综合影视] 独播库（PY）",
+      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/duboku.py",
+      "type": "script"
+    },
+    {
+      "key": "joeshu.hawk.gulu",
+      "name": "[综合影视] 咕噜（PY）",
+      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/gulu.py",
+      "type": "script"
+    },
+    {
+      "key": "joeshu.hawk.dongpian",
+      "name": "[综合影视] 懂片帝（PY）",
+      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/dongpian.py",
+      "type": "script"
+    }
+  ]
+}
