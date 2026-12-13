@@ -628,6 +628,12 @@
       "name": "[动漫] 囧次元（PY）",
       "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/jiong.py",
       "type": "script"
+    },
+    {
+      "key": "joeshu.hawk.hetun",
+      "name": "[综合影视·4K] 河豚（PY）",
+      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/hetun.py",
+      "type": "script"
     }
   ],
   "lives": []
