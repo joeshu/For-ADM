@@ -604,6 +604,24 @@
       "name": "[聚合] 豆瓣片名索引（跨源搜索）",
       "api": "csp_DouDou",
       "type": 3
+    },
+    {
+      "key": "joeshu.hawk.taiqi",
+      "name": "[综合影视·APP原生] 太奇V7（PY）",
+      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/taiqi.py",
+      "type": "script"
+    },
+    {
+      "key": "joeshu.hawk.anich",
+      "name": "[动漫] AniCh（PY）",
+      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/anich.py",
+      "type": "script"
+    },
+    {
+      "key": "joeshu.hawk.dmghg",
+      "name": "[动漫] 动漫共和国（PY）",
+      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/dmghg.py",
+      "type": "script"
     }
   ],
   "lives": []

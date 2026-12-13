@@ -1,7 +1,7 @@
 {
   "name": "For-ADM CCTVHost 影视资源合集 · 分类视图",
   "base": "For-ADM.json",
-  "total": 100,
+  "total": 103,
   "groups": [
     {
       "group": "综合影视",
@@ -264,8 +264,12 @@
     {
       "group": "综合影视",
       "sub": "APP原生",
-      "count": 4,
+      "count": 5,
       "sites": [
+        {
+          "key": "joeshu.hawk.taiqi",
+          "name": "taiqi"
+        },
         {
           "key": "joeshu.hawk.dashixiong",
           "name": "大师兄V7（PY）"
@@ -405,8 +409,16 @@
     {
       "group": "动漫",
       "sub": "",
-      "count": 1,
+      "count": 3,
       "sites": [
+        {
+          "key": "joeshu.hawk.anich",
+          "name": "AniCh（PY）"
+        },
+        {
+          "key": "joeshu.hawk.dmghg",
+          "name": "动漫共和国（PY）"
+        },
         {
           "key": "joeshu.jili",
           "name": "吉里动漫"
