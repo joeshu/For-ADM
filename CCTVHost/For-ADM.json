@@ -622,6 +622,12 @@
       "name": "[动漫] 动漫共和国（PY）",
       "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/dmghg.py",
       "type": "script"
+    },
+    {
+      "key": "joeshu.hawk.jiong",
+      "name": "[动漫] 囧次元（PY）",
+      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/jiong.py",
+      "type": "script"
     }
   ],
   "lives": []

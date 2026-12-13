@@ -1,7 +1,7 @@
 {
   "name": "For-ADM CCTVHost 影视资源合集 · 分类视图",
   "base": "For-ADM.json",
-  "total": 103,
+  "total": 104,
   "groups": [
     {
       "group": "综合影视",
@@ -409,7 +409,7 @@
     {
       "group": "动漫",
       "sub": "",
-      "count": 3,
+      "count": 4,
       "sites": [
         {
           "key": "joeshu.hawk.anich",
@@ -422,6 +422,10 @@
         {
           "key": "joeshu.jili",
           "name": "吉里动漫"
+        },
+        {
+          "key": "joeshu.hawk.jiong",
+          "name": "囧次元（PY）"
         }
       ]
     },
