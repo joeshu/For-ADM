@@ -1,5 +1,5 @@
 {
-  "name": "For-ADM CCTVHost 影视资源合集",
+  "name": "For-ADM CCTVHost 影视资源合集（已剔除5个死源）",
   "sites": [
     {
       "key": "joeshu.kkapp",
@@ -86,39 +86,9 @@
       "type": "script"
     },
     {
-      "key": "joeshu.bubu",
-      "name": "布布",
-      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/bubu.js?v=1",
-      "type": "script"
-    },
-    {
       "key": "joeshu.jili",
       "name": "吉里动漫",
       "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jili.js?v=1",
-      "type": "script"
-    },
-    {
-      "key": "joeshu.huazi",
-      "name": "花子动漫",
-      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/huazi.js?v=1",
-      "type": "script"
-    },
-    {
-      "key": "joeshu.ikanbot",
-      "name": "爱看机器人",
-      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/ikanbot.js?v=1",
-      "type": "script"
-    },
-    {
-      "key": "joeshu.fanshe",
-      "name": "番社动漫",
-      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/fanshe.js?v=1",
-      "type": "script"
-    },
-    {
-      "key": "joeshu.wangzi",
-      "name": "王子",
-      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/wangzi.js?v=1",
       "type": "script"
     },
     {
@@ -134,21 +104,9 @@
       "type": "script"
     },
     {
-      "key": "joeshu.yiqi",
-      "name": "一起影视",
-      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/yiqi.js?v=1",
-      "type": "script"
-    },
-    {
       "key": "joeshu.weiguan",
       "name": "围观短剧",
       "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/weiguan.js?v=1",
-      "type": "script"
-    },
-    {
-      "key": "joeshu.bashi",
-      "name": "巴士动漫",
-      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/bashi.js?v=1",
       "type": "script"
     },
     {
@@ -660,18 +618,6 @@
       "type": "script"
     },
     {
-      "key": "joeshu.webox.sanhaodongman",
-      "name": "[通过]三号动漫",
-      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/sanhaodongman.js?v=1",
-      "type": "script"
-    },
-    {
-      "key": "joeshu.webox.xiaoyouzi",
-      "name": "[通过]小柚子",
-      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/xiaoyouzi.js?v=1",
-      "type": "script"
-    },
-    {
       "key": "joeshu.hawk.kxyy",
       "name": "[需手机测]开心影院（PY）",
       "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/kxyy.py",
@@ -687,12 +633,6 @@
       "key": "joeshu.hawk.guoduo",
       "name": "[需手机测]果多短剧（PY）",
       "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/guoduo.py",
-      "type": "script"
-    },
-    {
-      "key": "joeshu.webox.juzong",
-      "name": "[需手机测]剧踪影院",
-      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/juzong.js?v=1",
       "type": "script"
     },
     {

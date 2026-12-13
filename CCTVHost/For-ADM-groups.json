@@ -1,12 +1,12 @@
 {
   "name": "For-ADM CCTVHost 影视资源合集 · 分类视图",
   "base": "For-ADM.json",
-  "total": 116,
+  "total": 106,
   "groups": [
     {
       "group": "综合影视",
       "sub": "通用站点",
-      "count": 70,
+      "count": 64,
       "sites": [
         {
           "key": "joeshu.hawk.1234yingshi",
@@ -24,11 +24,6 @@
           "sub": "通用站点"
         },
         {
-          "key": "joeshu.ikanbot",
-          "name": "爱看机器人",
-          "sub": "通用站点"
-        },
-        {
           "key": "joeshu.hawk.aikanjiqiren",
           "name": "爱看机器人（PY）",
           "sub": "通用站点"
@@ -41,11 +36,6 @@
         {
           "key": "joeshu.hawk.bocaiyuan",
           "name": "菠菜园（PY）",
-          "sub": "通用站点"
-        },
-        {
-          "key": "joeshu.bubu",
-          "name": "布布",
           "sub": "通用站点"
         },
         {
@@ -169,11 +159,6 @@
           "sub": "通用站点"
         },
         {
-          "key": "joeshu.webox.juzong",
-          "name": "剧踪影院",
-          "sub": "通用站点"
-        },
-        {
           "key": "joeshu.hawk.kaiduanyingshi",
           "name": "开端影视（PY）",
           "sub": "通用站点"
@@ -294,11 +279,6 @@
           "sub": "通用站点"
         },
         {
-          "key": "joeshu.wangzi",
-          "name": "王子",
-          "sub": "通用站点"
-        },
-        {
           "key": "joeshu.hawk.xianyuyingshi",
           "name": "咸鱼影视（PY）",
           "sub": "通用站点"
@@ -306,11 +286,6 @@
         {
           "key": "joeshu.hawk.xiaopingguo",
           "name": "小苹果（PY）",
-          "sub": "通用站点"
-        },
-        {
-          "key": "joeshu.webox.xiaoyouzi",
-          "name": "小柚子",
           "sub": "通用站点"
         },
         {
@@ -341,11 +316,6 @@
         {
           "key": "joeshu.hawk.yiqishua",
           "name": "一起刷（PY）",
-          "sub": "通用站点"
-        },
-        {
-          "key": "joeshu.yiqi",
-          "name": "一起影视",
           "sub": "通用站点"
         },
         {
@@ -556,31 +526,11 @@
     {
       "group": "动漫",
       "sub": "",
-      "count": 5,
+      "count": 1,
       "sites": [
-        {
-          "key": "joeshu.bashi",
-          "name": "巴士动漫",
-          "sub": ""
-        },
-        {
-          "key": "joeshu.fanshe",
-          "name": "番社动漫",
-          "sub": ""
-        },
-        {
-          "key": "joeshu.huazi",
-          "name": "花子动漫",
-          "sub": ""
-        },
         {
           "key": "joeshu.jili",
           "name": "吉里动漫",
-          "sub": ""
-        },
-        {
-          "key": "joeshu.webox.sanhaodongman",
-          "name": "三号动漫",
           "sub": ""
         }
       ]
