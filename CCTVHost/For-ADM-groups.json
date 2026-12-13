@@ -1,393 +1,317 @@
 {
   "name": "For-ADM CCTVHost 影视资源合集 · 分类视图",
   "base": "For-ADM.json",
-  "total": 106,
+  "total": 105,
   "groups": [
     {
       "group": "综合影视",
-      "sub": "通用站点",
-      "count": 64,
+      "sub": "",
+      "count": 63,
       "sites": [
         {
           "key": "joeshu.hawk.1234yingshi",
-          "name": "1234影视（PY）",
-          "sub": "通用站点"
+          "name": "1234影视（PY）"
         },
         {
           "key": "joeshu.hawk.99yingshitv261030",
-          "name": "99影視TV261030（PY）",
-          "sub": "通用站点"
+          "name": "99影視TV261030（PY）"
         },
         {
           "key": "joeshu.hawk.aigua",
-          "name": "爱瓜TV（PY）",
-          "sub": "通用站点"
-        },
-        {
-          "key": "joeshu.hawk.aikanjiqiren",
-          "name": "爱看机器人（PY）",
-          "sub": "通用站点"
+          "name": "爱瓜TV（PY）"
         },
         {
           "key": "joeshu.hawk.bajieyingshi",
-          "name": "八戒影视（PY）",
-          "sub": "通用站点"
+          "name": "八戒影视（PY）"
         },
         {
           "key": "joeshu.hawk.bocaiyuan",
-          "name": "菠菜园（PY）",
-          "sub": "通用站点"
+          "name": "菠菜园（PY）"
         },
         {
           "key": "joeshu.hawk.cat3movie",
-          "name": "cat3movie（PY）",
-          "sub": "通用站点"
+          "name": "cat3movie（PY）"
         },
         {
           "key": "joeshu.hawk.daishuyingshi",
-          "name": "袋鼠影视（PY）",
-          "sub": "通用站点"
+          "name": "袋鼠影视（PY）"
         },
         {
           "key": "joeshu.hawk.damahou",
-          "name": "大马猴（PY）",
-          "sub": "通用站点"
+          "name": "大马猴（PY）"
         },
         {
           "key": "joeshu.hawk.dsxys8",
-          "name": "大师兄影音（PY）",
-          "sub": "通用站点"
+          "name": "大师兄影音（PY）"
         },
         {
           "key": "joeshu.dyls",
-          "name": "电影猎手",
-          "sub": "通用站点"
+          "name": "电影猎手"
         },
         {
           "key": "joeshu.hawk.dianyingtiantang",
-          "name": "电影天堂（PY）",
-          "sub": "通用站点"
+          "name": "电影天堂（PY）"
         },
         {
           "key": "joeshu.hawk.dida",
-          "name": "嘀嗒影视（PY）",
-          "sub": "通用站点"
+          "name": "嘀嗒影视（PY）"
         },
         {
           "key": "joeshu.hawk.diekayingshi",
-          "name": "蝶卡影视（PY）",
-          "sub": "通用站点"
+          "name": "蝶卡影视（PY）"
         },
         {
           "key": "joeshu.hawk.dongpian",
-          "name": "懂片帝（PY）",
-          "sub": "通用站点"
+          "name": "懂片帝（PY）"
         },
         {
           "key": "joeshu.hawk.douhua",
-          "name": "豆花影视（PY）",
-          "sub": "通用站点"
+          "name": "豆花影视（PY）"
         },
         {
           "key": "joeshu.hawk.duboku",
-          "name": "独播库（PY）",
-          "sub": "通用站点"
+          "name": "独播库（PY）"
         },
         {
           "key": "joeshu.hawk.duoduo2",
-          "name": "多多影视2（PY）",
-          "sub": "通用站点"
+          "name": "多多影视2（PY）"
         },
         {
           "key": "joeshu.hawk.duonaoyingyuan",
-          "name": "多瑙影院（PY）",
-          "sub": "通用站点"
+          "name": "多瑙影院（PY）"
         },
         {
           "key": "joeshu.hawk.elaopingguo",
-          "name": "E佬苹果（PY）",
-          "sub": "通用站点"
+          "name": "E佬苹果（PY）"
         },
         {
           "key": "joeshu.hawk.feikuaitv",
-          "name": "飞快TV（PY）",
-          "sub": "通用站点"
+          "name": "飞快TV（PY）"
         },
         {
           "key": "joeshu.hawk.guazi",
-          "name": "瓜子影视（PY）",
-          "sub": "通用站点"
+          "name": "瓜子影视（PY）"
         },
         {
           "key": "joeshu.hawk.guazi2",
-          "name": "瓜子（PY）",
-          "sub": "通用站点"
+          "name": "瓜子（PY）"
         },
         {
           "key": "joeshu.hawk.gulu",
-          "name": "咕噜（PY）",
-          "sub": "通用站点"
+          "name": "咕噜（PY）"
         },
         {
           "key": "joeshu.happ",
-          "name": "好好看",
-          "sub": "通用站点"
+          "name": "好好看"
         },
         {
           "key": "joeshu.hawk.hudieyingyuanneizhiquguanggaoanzhuobanben",
-          "name": "蝴蝶影院（内置去广告）安卓版本（PY）",
-          "sub": "通用站点"
+          "name": "蝴蝶影院（内置去广告）安卓版本（PY）"
         },
         {
           "key": "joeshu.hawk.hudieyingyuan",
-          "name": "蝴蝶影院（PY）",
-          "sub": "通用站点"
+          "name": "蝴蝶影院（PY）"
         },
         {
           "key": "joeshu.jianpian",
-          "name": "荐片",
-          "sub": "通用站点"
+          "name": "荐片"
         },
         {
           "key": "joeshu.hawk.jinpaiyingyuan",
-          "name": "金牌影院（PY）",
-          "sub": "通用站点"
+          "name": "金牌影院（PY）"
         },
         {
           "key": "joeshu.hawk.junnian",
-          "name": "君念影院（PY）",
-          "sub": "通用站点"
+          "name": "君念影院（PY）"
         },
         {
           "key": "joeshu.hawk.kaiduanyingshi",
-          "name": "开端影视（PY）",
-          "sub": "通用站点"
+          "name": "开端影视（PY）"
         },
         {
           "key": "joeshu.hawk.kxyy",
-          "name": "开心影院（PY）",
-          "sub": "通用站点"
+          "name": "开心影院（PY）"
         },
         {
           "key": "joeshu.kanju",
-          "name": "看剧 AI",
-          "sub": "通用站点"
+          "name": "看剧 AI"
         },
         {
           "key": "joeshu.hawk.kanjuai19",
-          "name": "看剧AI19（PY）",
-          "sub": "通用站点"
+          "name": "看剧AI19（PY）"
         },
         {
           "key": "joeshu.hawk.kanjuai2",
-          "name": "看剧AI2（PY）",
-          "sub": "通用站点"
+          "name": "看剧AI2（PY）"
         },
         {
           "key": "joeshu.hawk.kanjuai",
-          "name": "看剧AI（PY）",
-          "sub": "通用站点"
+          "name": "看剧AI（PY）"
         },
         {
           "key": "joeshu.hawk.kanxiyingshi",
-          "name": "看戏影视（PY）",
-          "sub": "通用站点"
+          "name": "看戏影视（PY）"
         },
         {
           "key": "joeshu.kkapp",
-          "name": "可可影视",
-          "sub": "通用站点"
+          "name": "可可影视"
         },
         {
           "key": "joeshu.hawk.kekeyingshi",
-          "name": "可可影视（PY）",
-          "sub": "通用站点"
+          "name": "可可影视（PY）"
         },
         {
           "key": "joeshu.hawk.keke",
-          "name": "可可（PY）",
-          "sub": "通用站点"
+          "name": "可可（PY）"
         },
         {
           "key": "joeshu.luoxue",
-          "name": "洛雪TV",
-          "sub": "通用站点"
+          "name": "洛雪TV"
         },
         {
           "key": "joeshu.hawk.maiduidui",
-          "name": "埋堆堆（PY）",
-          "sub": "通用站点"
+          "name": "埋堆堆（PY）"
         },
         {
           "key": "joeshu.hawk.miaokan",
-          "name": "妙看（PY）",
-          "sub": "通用站点"
+          "name": "妙看（PY）"
         },
         {
           "key": "joeshu.hawk.mifan",
-          "name": "米饭（PY）",
-          "sub": "通用站点"
+          "name": "米饭（PY）"
         },
         {
           "key": "joeshu.hawk.mofayingshi",
-          "name": "魔法影视（PY）",
-          "sub": "通用站点"
+          "name": "魔法影视（PY）"
         },
         {
           "key": "joeshu.hawk.nishipin",
-          "name": "泥视频（PY）",
-          "sub": "通用站点"
+          "name": "泥视频（PY）"
         },
         {
           "key": "joeshu.nongmin",
-          "name": "农民影视",
-          "sub": "通用站点"
+          "name": "农民影视"
         },
         {
           "key": "joeshu.hawk.nongminyingshi",
-          "name": "农民影视（PY）",
-          "sub": "通用站点"
+          "name": "农民影视（PY）"
         },
         {
           "key": "joeshu.hawk.nunu",
-          "name": "努努影院（PY）",
-          "sub": "通用站点"
+          "name": "努努影院（PY）"
         },
         {
           "key": "joeshu.hawk.pianba",
-          "name": "片吧（PY）",
-          "sub": "通用站点"
+          "name": "片吧（PY）"
         },
         {
           "key": "joeshu.qntv",
-          "name": "青柠 TV",
-          "sub": "通用站点"
+          "name": "青柠 TV"
         },
         {
           "key": "joeshu.hawk.shijueyingyuan",
-          "name": "视觉影院（PY）",
-          "sub": "通用站点"
+          "name": "视觉影院（PY）"
         },
         {
           "key": "joeshu.souju",
-          "name": "搜剧 AI",
-          "sub": "通用站点"
+          "name": "搜剧 AI"
         },
         {
           "key": "joeshu.ncat",
-          "name": "网飞猫",
-          "sub": "通用站点"
+          "name": "网飞猫"
         },
         {
           "key": "joeshu.hawk.xianyuyingshi",
-          "name": "咸鱼影视（PY）",
-          "sub": "通用站点"
+          "name": "咸鱼影视（PY）"
         },
         {
           "key": "joeshu.hawk.xiaopingguo",
-          "name": "小苹果（PY）",
-          "sub": "通用站点"
+          "name": "小苹果（PY）"
         },
         {
           "key": "joeshu.hawk.yangkuyun",
-          "name": "央库云（PY）",
-          "sub": "通用站点"
+          "name": "央库云（PY）"
         },
         {
           "key": "joeshu.hawk.yangshiyingshi",
-          "name": "央视影视（PY）",
-          "sub": "通用站点"
+          "name": "央视影视（PY）"
         },
         {
           "key": "joeshu.hawk.yangshi",
-          "name": "央视（PY）",
-          "sub": "通用站点"
+          "name": "央视（PY）"
         },
         {
           "key": "joeshu.yingxiang",
-          "name": "映像星球",
-          "sub": "通用站点"
+          "name": "映像星球"
         },
         {
           "key": "joeshu.yqk",
-          "name": "一起看",
-          "sub": "通用站点"
+          "name": "一起看"
         },
         {
           "key": "joeshu.hawk.yiqishua",
-          "name": "一起刷（PY）",
-          "sub": "通用站点"
+          "name": "一起刷（PY）"
         },
         {
           "key": "joeshu.hawk.yongye",
-          "name": "永夜（PY）",
-          "sub": "通用站点"
+          "name": "永夜（PY）"
         },
         {
           "key": "joeshu.hawk.zip0yingshi",
-          "name": "ZIP0影视（PY）",
-          "sub": "通用站点"
+          "name": "ZIP0影视（PY）"
         }
       ]
     },
     {
       "group": "综合影视",
-      "sub": "4K/高清",
+      "sub": "4K",
       "count": 2,
       "sites": [
         {
           "key": "joeshu.sikv4k",
-          "name": "4K影视",
-          "sub": "4K/高清"
+          "name": "4K影视"
         },
         {
           "key": "joeshu.hawk.yingtan4k",
-          "name": "影探4K（PY）",
-          "sub": "4K/高清"
+          "name": "影探4K（PY）"
         }
       ]
     },
     {
       "group": "综合影视",
-      "sub": "APP 原生",
+      "sub": "APP原生",
       "count": 4,
       "sites": [
         {
           "key": "joeshu.hawk.dsxyuansheng",
-          "name": "大师兄原生（PY）",
-          "sub": "APP 原生"
+          "name": "大师兄原生（PY）"
         },
         {
           "key": "joeshu.hawk.guaziapp",
-          "name": "瓜子APP（PY）",
-          "sub": "APP 原生"
+          "name": "瓜子APP（PY）"
         },
         {
           "key": "joeshu.hawk.jinpaiapphuashiyingyuan",
-          "name": "金牌APP-华视影院（PY）",
-          "sub": "APP 原生"
+          "name": "金牌APP-华视影院（PY）"
         },
         {
           "key": "joeshu.hawk.jinpaiapp",
-          "name": "金牌APP（PY）",
-          "sub": "APP 原生"
+          "name": "金牌APP（PY）"
         }
       ]
     },
     {
       "group": "综合影视",
-      "sub": "JAR 插件",
+      "sub": "JAR",
       "count": 2,
       "sites": [
         {
           "key": "joeshu.jar.kexing",
-          "name": "客星┃App（JAR）",
-          "sub": "JAR 插件"
+          "name": "客星┃App（JAR）"
         },
         {
           "key": "joeshu.jar.ningmeng",
-          "name": "💡柠檬｜影视（JAR）",
-          "sub": "JAR 插件"
+          "name": "💡柠檬｜影视（JAR）"
         }
       ]
     },
@@ -398,128 +322,103 @@
       "sites": [
         {
           "key": "joeshu.hawk.28duanju",
-          "name": "28短剧（PY）",
-          "sub": ""
+          "name": "28短剧（PY）"
         },
         {
           "key": "joeshu.hawk.57duanju",
-          "name": "57短剧（PY）",
-          "sub": ""
+          "name": "57短剧（PY）"
         },
         {
           "key": "joeshu.banri99",
-          "name": "半日99",
-          "sub": ""
+          "name": "半日99"
         },
         {
           "key": "joeshu.hawk.bubuzhuiju",
-          "name": "布布追剧（PY）",
-          "sub": ""
+          "name": "布布追剧（PY）"
         },
         {
           "key": "joeshu.hawk.duanjudaquan",
-          "name": "短剧大全（PY）",
-          "sub": ""
+          "name": "短剧大全（PY）"
         },
         {
           "key": "joeshu.hawk.guoduo",
-          "name": "果多短剧（PY）",
-          "sub": ""
+          "name": "果多短剧（PY）"
         },
         {
           "key": "joeshu.hawk.guoguoduanju",
-          "name": "果果短剧（PY）",
-          "sub": ""
+          "name": "果果短剧（PY）"
         },
         {
           "key": "joeshu.hema",
-          "name": "河马短剧",
-          "sub": ""
+          "name": "河马短剧"
         },
         {
           "key": "joeshu.hawk.hemaduanju",
-          "name": "河马短剧（PY）",
-          "sub": ""
+          "name": "河马短剧（PY）"
         },
         {
           "key": "joeshu.hawk.hemajuchang",
-          "name": "河马剧场1（PY）",
-          "sub": ""
+          "name": "河马剧场1（PY）"
         },
         {
           "key": "joeshu.hawk.hemajuchang2",
-          "name": "河马剧场2（PY）",
-          "sub": ""
+          "name": "河马剧场2（PY）"
         },
         {
           "key": "joeshu.hawk.hongguoheji",
-          "name": "红果短剧合集（PY）",
-          "sub": ""
+          "name": "红果短剧合集（PY）"
         },
         {
           "key": "joeshu.hawk.hongguo",
-          "name": "红果短剧（PY）",
-          "sub": ""
+          "name": "红果短剧（PY）"
         },
         {
           "key": "joeshu.hawk.juping",
-          "name": "剧评（PY）",
-          "sub": ""
+          "name": "剧评（PY）"
         },
         {
           "key": "joeshu.juquan99",
-          "name": "剧圈99",
-          "sub": ""
+          "name": "剧圈99"
         },
         {
           "key": "joeshu.hawk.juxiafan",
-          "name": "剧下饭（PY）",
-          "sub": ""
+          "name": "剧下饭（PY）"
         },
         {
           "key": "joeshu.hawk.niuniuduanju",
-          "name": "牛牛短剧（PY）",
-          "sub": ""
+          "name": "牛牛短剧（PY）"
         },
         {
           "key": "joeshu.hawk.qimao",
-          "name": "七猫短剧（PY）",
-          "sub": ""
+          "name": "七猫短剧（PY）"
         },
         {
           "key": "joeshu.hawk.qixing",
-          "name": "七星短剧（PY）",
-          "sub": ""
+          "name": "七星短剧（PY）"
         },
         {
           "key": "joeshu.weiguan",
-          "name": "围观短剧",
-          "sub": ""
+          "name": "围观短剧"
         },
         {
           "key": "joeshu.hawk.wushengduanju",
-          "name": "悟圣短剧（PY）",
-          "sub": ""
+          "name": "悟圣短剧（PY）"
         },
         {
           "key": "joeshu.hawk.xifuduanju",
-          "name": "喜福短剧（PY）",
-          "sub": ""
+          "name": "喜福短剧（PY）"
         },
         {
           "key": "joeshu.hawk.xingya",
-          "name": "星芽短剧（PY）",
-          "sub": ""
+          "name": "星芽短剧（PY）"
         },
         {
           "key": "joeshu.hawk.yeguoduanju",
-          "name": "野果短剧（PY）",
-          "sub": ""
+          "name": "野果短剧（PY）"
         },
         {
           "key": "joeshu.hawk.zhuijudaren",
-          "name": "追剧达人（PY）",
-          "sub": ""
+          "name": "追剧达人（PY）"
         }
       ]
     },
@@ -530,8 +429,7 @@
       "sites": [
         {
           "key": "joeshu.jili",
-          "name": "吉里动漫",
-          "sub": ""
+          "name": "吉里动漫"
         }
       ]
     },
@@ -542,57 +440,49 @@
       "sites": [
         {
           "key": "joeshu.hawk.cam4zhibo",
-          "name": "Cam4直播（PY）",
-          "sub": ""
+          "name": "Cam4直播（PY）"
         },
         {
           "key": "joeshu.hawk.kafeizhibo",
-          "name": "咖啡直播（PY）",
-          "sub": ""
+          "name": "咖啡直播（PY）"
         },
         {
           "key": "joeshu.hawk.zhibo",
-          "name": "直播（PY）",
-          "sub": ""
+          "name": "直播（PY）"
         }
       ]
     },
     {
-      "group": "听书/电台",
+      "group": "听书",
       "sub": "",
       "count": 2,
       "sites": [
         {
           "key": "joeshu.hawk.qingtingfm",
-          "name": "蜻蜓 FM（PY）",
-          "sub": ""
+          "name": "蜻蜓 FM（PY）"
         },
         {
           "key": "joeshu.hawk.shijietingshu",
-          "name": "世界听书（PY）",
-          "sub": ""
+          "name": "世界听书（PY）"
         }
       ]
     },
     {
-      "group": "特殊/聚合",
+      "group": "聚合",
       "sub": "",
       "count": 3,
       "sites": [
         {
           "key": "joeshu.douban-index",
-          "name": "豆瓣片名索引（跨源搜索）",
-          "sub": ""
+          "name": "豆瓣片名索引（跨源搜索）"
         },
         {
           "key": "joeshu.hawk.tmdbduoxianyingshi",
-          "name": "TMDB多线影视（PY）",
-          "sub": ""
+          "name": "TMDB多线影视（PY）"
         },
         {
           "key": "joeshu.hawk.youkutengxunmangguo",
-          "name": "优酷·腾讯·芒果三擎聚合（PY）",
-          "sub": ""
+          "name": "优酷·腾讯·芒果三擎聚合（PY）"
         }
       ]
     }
