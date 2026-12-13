@@ -1,7 +1,7 @@
 {
   "name": "For-ADM CCTVHost 影视资源合集 · 分类视图",
   "base": "For-ADM.json",
-  "total": 105,
+  "total": 106,
   "groups": [
     {
       "group": "综合影视",
@@ -280,8 +280,12 @@
     {
       "group": "综合影视",
       "sub": "APP原生",
-      "count": 4,
+      "count": 5,
       "sites": [
+        {
+          "key": "joeshu.hawk.dashixiong",
+          "name": "大师兄V7（PY）"
+        },
         {
           "key": "joeshu.hawk.dsxyuansheng",
           "name": "大师兄原生（PY）"

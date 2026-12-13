@@ -368,6 +368,12 @@
       "type": "script"
     },
     {
+      "key": "joeshu.hawk.dashixiong",
+      "name": "[综合影视·APP原生] 大师兄V7（PY）",
+      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/dashixiong.py",
+      "type": "script"
+    },
+    {
       "key": "joeshu.hawk.jinpaiyingyuan",
       "name": "[综合影视] 金牌影院（PY）",
       "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/jinpaiyingyuan.py",
