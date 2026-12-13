@@ -1,12 +1,12 @@
 {
   "name": "For-ADM CCTVHost 影视资源合集 · 分类视图",
   "base": "For-ADM.json",
-  "total": 106,
+  "total": 100,
   "groups": [
     {
       "group": "综合影视",
       "sub": "",
-      "count": 63,
+      "count": 60,
       "sites": [
         {
           "key": "joeshu.hawk.1234yingshi",
@@ -39,10 +39,6 @@
         {
           "key": "joeshu.hawk.damahou",
           "name": "大马猴（PY）"
-        },
-        {
-          "key": "joeshu.hawk.dsxys8",
-          "name": "大师兄影音（PY）"
         },
         {
           "key": "joeshu.dyls",
@@ -127,10 +123,6 @@
         {
           "key": "joeshu.hawk.kaiduanyingshi",
           "name": "开端影视（PY）"
-        },
-        {
-          "key": "joeshu.hawk.kxyy",
-          "name": "开心影院（PY）"
         },
         {
           "key": "joeshu.kanju",
@@ -253,10 +245,6 @@
           "name": "一起刷（PY）"
         },
         {
-          "key": "joeshu.hawk.yongye",
-          "name": "永夜（PY）"
-        },
-        {
           "key": "joeshu.hawk.zip0yingshi",
           "name": "ZIP0影视（PY）"
         }
@@ -265,12 +253,8 @@
     {
       "group": "综合影视",
       "sub": "4K",
-      "count": 2,
+      "count": 1,
       "sites": [
-        {
-          "key": "joeshu.sikv4k",
-          "name": "4K影视"
-        },
         {
           "key": "joeshu.hawk.yingtan4k",
           "name": "影探4K（PY）"
@@ -280,15 +264,11 @@
     {
       "group": "综合影视",
       "sub": "APP原生",
-      "count": 5,
+      "count": 4,
       "sites": [
         {
           "key": "joeshu.hawk.dashixiong",
           "name": "大师兄V7（PY）"
-        },
-        {
-          "key": "joeshu.hawk.dsxyuansheng",
-          "name": "大师兄原生（PY）"
         },
         {
           "key": "joeshu.hawk.guaziapp",
@@ -322,7 +302,7 @@
     {
       "group": "短剧",
       "sub": "",
-      "count": 25,
+      "count": 24,
       "sites": [
         {
           "key": "joeshu.hawk.28duanju",
@@ -383,10 +363,6 @@
         {
           "key": "joeshu.juquan99",
           "name": "剧圈99"
-        },
-        {
-          "key": "joeshu.hawk.juxiafan",
-          "name": "剧下饭（PY）"
         },
         {
           "key": "joeshu.hawk.niuniuduanju",
