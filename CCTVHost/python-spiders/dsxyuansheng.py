@@ -23,7 +23,7 @@ except ImportError:
 
 DEFAULT_BUILD = '1793438963909'
 DEFAULT_PACKAGE = 'com.dsxys.app'
-DEFAULT_BASE = 'http://app2.dsx.ac'
+DEFAULT_BASE = 'https://dsxys.com'
 _PREFIX_MASK = (11,3,11,4,11,2,11,3,11,4,11,3,11,3,11,4,11,3,11,3,11,4,11,3,
                 11,2,11,4,11,3,11,3,11,4,11,2,11,3,11,4,11,3,11,3,11,4,11,3,11)
 

@@ -8,7 +8,7 @@ class Spider(Spider):
         return "Cam4直播"
 
     def init(self, extend=""):
-        self.base = "https://zh.cam4.com"
+        self.base = "https://www.cam4.com"
         self.headers = {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
         }
