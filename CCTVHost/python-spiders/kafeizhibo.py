@@ -18,11 +18,11 @@ class Spider(object):
         return []
 
     def init(self, extend=""):
-        self.host = "https://kafeizhibo.com"
+        self.host = "https://www.kafeizhibo.cc"
         self.headers = {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36",
             "Accept": "application/json, text/plain, */*",
-            "Referer": "https://kafeizhibo.com/live/all"
+            "Referer": "https://www.kafeizhibo.cc/live/all"
         }
 
     def log(self, msg):
