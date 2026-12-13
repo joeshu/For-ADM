@@ -640,6 +640,12 @@
       "name": "[综合影视] 韩剧（PY）",
       "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/hanxiaoquan.py",
       "type": "script"
+    },
+    {
+      "key": "joeshu.hawk.mino",
+      "name": "[综合影视·4K] 米诺（PY）",
+      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/mino.py",
+      "type": "script"
     }
   ],
   "lives": []

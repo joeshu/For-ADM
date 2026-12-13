@@ -1,7 +1,7 @@
 {
   "name": "For-ADM CCTVHost 影视资源合集 · 分类视图",
   "base": "For-ADM.json",
-  "total": 106,
+  "total": 107,
   "groups": [
     {
       "group": "综合影视",
@@ -257,7 +257,7 @@
     {
       "group": "综合影视",
       "sub": "4K",
-      "count": 2,
+      "count": 3,
       "sites": [
         {
           "key": "joeshu.hawk.yingtan4k",
@@ -266,6 +266,10 @@
         {
           "key": "joeshu.hawk.hetun",
           "name": "河豚（PY）"
+        },
+        {
+          "key": "joeshu.hawk.mino",
+          "name": "米诺（PY）"
         }
       ]
     },
