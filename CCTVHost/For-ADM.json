@@ -356,6 +356,12 @@
       "type": "script"
     },
     {
+      "key": "joeshu.hawk.hudieyingyuanv3",
+      "name": "[综合影视] 蝴蝶影院 v3（PY）",
+      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/hudieyingyuan-v3.py",
+      "type": "script"
+    },
+    {
       "key": "joeshu.hawk.jinpaiapp",
       "name": "[综合影视·APP原生] 金牌APP（PY）",
       "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/jinpaiapp.py",
