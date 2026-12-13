@@ -634,6 +634,12 @@
       "name": "[综合影视·4K] 河豚（PY）",
       "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/hetun.py",
       "type": "script"
+    },
+    {
+      "key": "joeshu.hawk.hanxiaoquan",
+      "name": "[综合影视] 韩剧（PY）",
+      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/hanxiaoquan.py",
+      "type": "script"
     }
   ],
   "lives": []
