@@ -652,6 +652,12 @@
       "name": "[综合影视·4K] 米诺（PY）",
       "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/mino.py",
       "type": "script"
+    },
+    {
+      "key": "joeshu.hawk.bililive",
+      "name": "[直播] 哔哩直播（PY）",
+      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/bililive.py",
+      "type": "script"
     }
   ],
   "lives": []

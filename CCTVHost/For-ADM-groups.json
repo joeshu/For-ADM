@@ -1,12 +1,12 @@
 {
   "name": "For-ADM CCTVHost 影视资源合集 · 分类视图",
   "base": "For-ADM.json",
-  "total": 107,
+  "total": 109,
   "groups": [
     {
       "group": "综合影视",
       "sub": "",
-      "count": 61,
+      "count": 62,
       "sites": [
         {
           "key": "joeshu.hawk.1234yingshi",
@@ -33,16 +33,12 @@
           "name": "cat3movie（PY）"
         },
         {
-          "key": "joeshu.hawk.damahou",
-          "name": "大马猴（PY）"
-        },
-        {
           "key": "joeshu.hawk.daishuyingshi",
           "name": "袋鼠影视（PY）"
         },
         {
-          "key": "joeshu.hawk.dida",
-          "name": "嘀嗒影视（PY）"
+          "key": "joeshu.hawk.damahou",
+          "name": "大马猴（PY）"
         },
         {
           "key": "joeshu.dyls",
@@ -51,6 +47,10 @@
         {
           "key": "joeshu.hawk.dianyingtiantang",
           "name": "电影天堂（PY）"
+        },
+        {
+          "key": "joeshu.hawk.dida",
+          "name": "嘀嗒影视（PY）"
         },
         {
           "key": "joeshu.hawk.diekayingshi",
@@ -85,10 +85,6 @@
           "name": "飞快TV（PY）"
         },
         {
-          "key": "joeshu.hawk.gulu",
-          "name": "咕噜（PY）"
-        },
-        {
           "key": "joeshu.hawk.guazi",
           "name": "瓜子影视（PY）"
         },
@@ -97,12 +93,20 @@
           "name": "瓜子（PY）"
         },
         {
+          "key": "joeshu.hawk.gulu",
+          "name": "咕噜（PY）"
+        },
+        {
           "key": "joeshu.hawk.hanxiaoquan",
           "name": "韩剧（PY）"
         },
         {
           "key": "joeshu.happ",
           "name": "好好看"
+        },
+        {
+          "key": "joeshu.hawk.hudieyingyuanv3",
+          "name": "蝴蝶影院 v3（PY）"
         },
         {
           "key": "joeshu.hawk.hudieyingyuanneizhiquguanggaoanzhuobanben",
@@ -169,12 +173,12 @@
           "name": "埋堆堆（PY）"
         },
         {
-          "key": "joeshu.hawk.mifan",
-          "name": "米饭（PY）"
-        },
-        {
           "key": "joeshu.hawk.miaokan",
           "name": "妙看（PY）"
+        },
+        {
+          "key": "joeshu.hawk.mifan",
+          "name": "米饭（PY）"
         },
         {
           "key": "joeshu.hawk.mofayingshi",
@@ -237,16 +241,16 @@
           "name": "央视（PY）"
         },
         {
+          "key": "joeshu.yingxiang",
+          "name": "映像星球"
+        },
+        {
           "key": "joeshu.yqk",
           "name": "一起看"
         },
         {
           "key": "joeshu.hawk.yiqishua",
           "name": "一起刷（PY）"
-        },
-        {
-          "key": "joeshu.yingxiang",
-          "name": "映像星球"
         },
         {
           "key": "joeshu.hawk.zip0yingshi",
@@ -279,10 +283,6 @@
       "count": 5,
       "sites": [
         {
-          "key": "joeshu.hawk.taiqi",
-          "name": "taiqi"
-        },
-        {
           "key": "joeshu.hawk.dashixiong",
           "name": "大师兄V7（PY）"
         },
@@ -297,6 +297,10 @@
         {
           "key": "joeshu.hawk.jinpaiapp",
           "name": "金牌APP（PY）"
+        },
+        {
+          "key": "joeshu.hawk.taiqi",
+          "name": "太奇V7（PY）"
         }
       ]
     },
@@ -444,8 +448,12 @@
     {
       "group": "直播",
       "sub": "",
-      "count": 3,
+      "count": 4,
       "sites": [
+        {
+          "key": "joeshu.hawk.bililive",
+          "name": "哔哩直播（PY）"
+        },
         {
           "key": "joeshu.hawk.cam4zhibo",
           "name": "Cam4直播（PY）"
