@@ -83,6 +83,37 @@ def _ensure_headerx():
         headerx['authorization'] = _login_token()
 
 
+# 2026-12-14 修：app.whjzjx.cn 首个请求常 7-18 秒才回（本机出口慢），旧代码
+# 单次 20 秒、无重试，分类/搜索/详情动不动 ReadTimeout；且 v2 详情、v3 搜索
+# 接口已下线（统一回 405 阿里云网关页），v1 详情、v2 搜索仍活。
+# 统一走这里：25 秒超时，超时/断连只重试 1 次；HTTP 状态不重试。
+_API_TIMEOUT = 25
+
+
+def _api_get(url):
+    _ensure_headerx()
+    for _ in range(2):
+        try:
+            r = requests.get(url=url, headers=headerx, timeout=_API_TIMEOUT)
+            r.encoding = "utf-8"
+            return r.json() if r.status_code == 200 else None
+        except Exception:
+            continue
+    return None
+
+
+def _api_post(url, payload):
+    _ensure_headerx()
+    for _ in range(2):
+        try:
+            r = requests.post(url=url, headers=headerx, json=payload, timeout=_API_TIMEOUT)
+            r.encoding = "utf-8"
+            return r.json() if r.status_code == 200 else None
+        except Exception:
+            continue
+    return None
+
+
 STATION_NAME = "星芽短剧"
 
 headerx = {
@@ -183,12 +214,9 @@ class Spider(Spider):
     def homeVideoContent(self):
         videos = []
 
-        _ensure_headerx()
         url= f'{xurl}/v1/theater/home_page?theater_class_id=1&class2_id=4&page_num=1&page_size=24'
-        detail = requests.get(url=url, headers=headerx, timeout=20)
-        detail.encoding = "utf-8"
-        if detail.status_code == 200:
-            data = detail.json()
+        data = _api_get(url)
+        if data:
 
             for vod in (data.get('data') or {}).get('list') or []:
 
@@ -198,7 +226,7 @@ class Spider(Spider):
 
                 pic = vod['theater']['cover_url']
 
-                remark = vod['theater']['play_amount_str']
+                remark = vod['theater'].get('play_amount_str') or ''
 
                 video = {
                     "vod_id": id,
@@ -215,12 +243,9 @@ class Spider(Spider):
         result = {}
         videos = []
 
-        _ensure_headerx()
         url = f'{xurl}/v1/theater/home_page?theater_class_id={cid}&page_num={pg}&page_size=24'
-        detail = requests.get(url=url,headers=headerx, timeout=20)
-        detail.encoding = "utf-8"
-        if detail.status_code == 200:
-            data = detail.json()
+        data = _api_get(url)
+        if data:
 
             for vod in (data.get('data') or {}).get('list') or []:
 
@@ -230,7 +255,7 @@ class Spider(Spider):
 
                 pic = vod['theater']['cover_url']
 
-                remark = vod['theater']['theme']
+                remark = vod['theater'].get('theme') or ''
 
                 video = {
                     "vod_id": id,
@@ -254,27 +279,25 @@ class Spider(Spider):
         xianlu = ''
         bofang = ''
 
-        _ensure_headerx()
-        url = f'{xurl}/v2/theater_parent/detail?theater_parent_id={did}'
-        try:
-            detail = requests.get(url=url, headers=headerx, timeout=20)
-            detail.encoding = "utf-8"
-            data = detail.json() if detail.status_code == 200 else None
-        except Exception:
-            data = None
-        # data 未赋值/为 None（接口非 200、token 失效回 Unauthorized）时不再抛
+        # v2 详情已下线（405），改走 v1；v1 同样回 theaters/son_video_url。
+        url = f'{xurl}/v1/theater_parent/detail?theater_parent_id={did}'
+        data = _api_get(url)
+        # data 为 None（接口非 200、token 失效回 Unauthorized）时不再抛
         # UnboundLocalError：退回备用线路，没有则返回空列表。
         dd = data.get('data') if isinstance(data, dict) else None
         if not isinstance(dd, dict):
             dd = {}
 
-        try:
-            url = 'https://fs-im-kefu.7moor-fs1.com/ly/4d2c3f00-7d4c-11e5-af15-41bf63ae4ea0/1732707176882/jiduo.txt'
-            response = requests.get(url, timeout=20)
-            response.encoding = 'utf-8'
-            code = response.text
-        except Exception:
-            code = ''
+        # 备用线路文件只在正路无剧集时才取：旧代码每次详情都先拉它，
+        # 该文件现已 403，空耗约 13 秒还拖慢详情。
+        code = ''
+        if not dd.get('theaters') and not dd.get('video_url'):
+            try:
+                response = requests.get('https://fs-im-kefu.7moor-fs1.com/ly/4d2c3f00-7d4c-11e5-af15-41bf63ae4ea0/1732707176882/jiduo.txt', timeout=10)
+                response.encoding = 'utf-8'
+                code = response.text if response.status_code == 200 else ''
+            except Exception:
+                code = ''
         name = self.extract_middle_text(code, "s1='", "'", 0)
         Jumps = self.extract_middle_text(code, "s2='", "'", 0)
 
@@ -340,14 +363,15 @@ class Spider(Spider):
             "text": key
                   }
 
-        _ensure_headerx()
-        url = f"{xurl}/v3/search"
-        detail = requests.post(url=url, headers=headerx, json=payload, timeout=20)
-        if detail.status_code == 200:
-            detail.encoding = "utf-8"
-            data = detail.json()
-
-            for vod in ((data.get('data') or {}).get('theater') or {}).get('search_data') or []:
+        # v3 搜索已下线（405），改走 v2；v2 回 data.search_data（无 theater 包裹）。
+        url = f"{xurl}/v2/search"
+        data = _api_post(url, payload)
+        if data:
+            _d = data.get('data') or {}
+            _rows = _d.get('search_data')
+            if _rows is None:
+                _rows = (_d.get('theater') or {}).get('search_data') or []
+            for vod in _rows or []:
 
                 name = vod['title']
 

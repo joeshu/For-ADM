@@ -78,13 +78,14 @@ class Spider(Spider):
         return {'list': videos}
 
     def categoryContent(self, tid, pg, filter, extend):
+        ext = extend if isinstance(extend, dict) else {}
         params = {
             "page": pg,
             "type": tid,
-            "area": extend.get('areaes', ''),
-            "year": extend.get('yeares', ''),
-            "sortby": extend.get('sortby', ''),
-            "class": extend.get('classes', '')
+            "area": ext.get('areaes', ''),
+            "year": ext.get('yeares', ''),
+            "sortby": ext.get('sortby', ''),
+            "class": ext.get('classes', '')
         }
         # 简化参数过滤
         params = {k: v for k, v in params.items() if v}

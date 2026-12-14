@@ -273,8 +273,11 @@ class Spider(SpiderBase):
             else:
                 req_data = data
 
+        # 2026-12-14 修：宿主 fetch 12 秒 ×3 次 ×_api_post 2 轮，单次 API 调用
+        # 最坏拖到 72 秒以上，远超壳 30 秒单调用上限，出口一抖就判超时；
+        # 站点本身活着（本次实测全链路 19 秒跑通）。宿主侧缩到 2 次。
         if hasattr(self, "post") and hasattr(self, "fetch"):
-            for _attempt in range(3):
+            for _attempt in range(2):
                 try:
                     if req_data is None:
                         r = self.fetch(target_url, headers=headers, timeout=12)
@@ -293,10 +296,11 @@ class Spider(SpiderBase):
 
         headers = dict(headers)
         headers["Accept-Encoding"] = "identity"
-        for attempt in range(3):
+        # 兜底 urllib 同样收敛：3 次 ×30 秒最坏 90 秒，改为 2 次 ×15 秒。
+        for attempt in range(2):
             try:
                 req = urllib.request.Request(target_url, data=req_data, headers=headers)
-                with self.opener.open(req, timeout=30) as resp:
+                with self.opener.open(req, timeout=15) as resp:
                     code = resp.getcode()
                     final_url = resp.geturl()
                     try:
@@ -333,7 +337,7 @@ class Spider(SpiderBase):
                     pass
                 return {"code": e.code, "text": "", "bytes": err_raw, "err": str(e), "final_url": target_url}
             except Exception as e:
-                if attempt == 2:
+                if attempt == 1:
                     return {"code": -1, "text": "", "bytes": b"", "err": str(e), "final_url": target_url}
                 continue
 

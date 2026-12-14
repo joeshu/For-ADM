@@ -115,7 +115,7 @@ class Spider(_BaseSpider):
         return base_item
 
     def _safe_request(self, url: str, payload: Dict = None, method: str = "POST",
-                      max_retries: int = 3, retry_delay: int = 1) -> Optional[Dict]:
+                      max_retries: int = 3, retry_delay: int = 1, timeout: int = 10) -> Optional[Dict]:
         """
         安全的请求方法，带重试机制
         :param url: 请求地址
@@ -123,17 +123,32 @@ class Spider(_BaseSpider):
         :param method: 请求方法 GET/POST
         :param max_retries: 最大重试次数
         :param retry_delay: 重试延迟（秒）
+        :param timeout: 单次请求超时（秒）。不传时框架默认 15s，
+            3 次重试能烧 45s，playerContent 的 30s 上限会被单次
+            调用拖爆，所以这里显式收紧。
         """
         for attempt in range(max_retries):
             try:
                 if method.upper() == "POST":
-                    resp = self.post(
-                        url,
-                        data=json.dumps(payload) if payload else None,
-                        headers=self.headers,
-                    )
+                    try:
+                        resp = self.post(
+                            url,
+                            data=json.dumps(payload) if payload else None,
+                            headers=self.headers,
+                            timeout=timeout,
+                        )
+                    except TypeError:
+                        # 极旧框架的 post 不认 timeout 参数，回落无超时调用
+                        resp = self.post(
+                            url,
+                            data=json.dumps(payload) if payload else None,
+                            headers=self.headers,
+                        )
                 else:
-                    resp = self.fetch(url, headers=self.headers)
+                    try:
+                        resp = self.fetch(url, headers=self.headers, timeout=timeout)
+                    except TypeError:
+                        resp = self.fetch(url, headers=self.headers)
 
                 if resp.status_code == 200:
                     result = resp.json()
@@ -592,8 +607,107 @@ class Spider(_BaseSpider):
 
         return play_urls, show
 
+    def _head_bytes(self, url, timeout=6):
+        """只取地址前 8KB, 返回 (status, content_type, head_bytes)。
+        用于判断一个播放地址是真的媒体还是 404/403 HTML 页。
+        必须用 stream + 只读首块：直接 GET 会把整段 FLV/MP4 下下来。"""
+        try:
+            try:
+                r = self.fetch(url, headers={"Range": "bytes=0-8191"},
+                               timeout=timeout, stream=True)
+            except TypeError:
+                r = self.fetch(url, headers={"Range": "bytes=0-8191"}, timeout=timeout)
+            status = getattr(r, "status_code", 200)
+            ctype = ""
+            try:
+                ctype = (r.headers.get("Content-Type") or "").lower()
+            except Exception:
+                pass
+            head = b""
+            try:
+                it = r.iter_content(8192)
+                head = next(it, b"") or b""
+            except Exception:
+                try:
+                    head = (r.content or b"")[:8192]
+                except Exception:
+                    head = b""
+            try:
+                r.close()
+            except Exception:
+                pass
+            return status, ctype, head
+        except Exception:
+            return 0, "", b""
+
+    def _verify_play_url_live(self, url, timeout=6):
+        """校验播放地址是否真实可播：m3u8 须取到 #EXTM3U 且首分片
+        200；非 m3u8 直链（FLV/MP4 等）须 Range 取到非 HTML 内容。
+        404/403 HTML、超时、空响应都判死。"""
+        if not url or not url.startswith("http"):
+            return False
+        try:
+            from urllib.parse import urljoin
+            status, ctype, head = self._head_bytes(url, timeout=timeout)
+            if status not in (200, 206):
+                return False
+            if head.lstrip().lower().startswith((b"<!doctype", b"<html", b"<head")):
+                return False
+            if ".m3u8" in url.split("?")[0].lower() or head.lstrip().startswith(b"#EXTM3U"):
+                text = head.decode("utf-8", "ignore")
+                seg = ""
+                for line in text.splitlines():
+                    line = line.strip()
+                    if line and not line.startswith("#"):
+                        seg = line
+                        break
+                if not seg:
+                    return False
+                seg_url = urljoin(url, seg)
+                s2, c2, h2 = self._head_bytes(seg_url, timeout=timeout)
+                if s2 not in (200, 206):
+                    return False
+                if h2.lstrip().lower().startswith((b"<!doctype", b"<html", b"<head")):
+                    return False
+                if "text/html" in c2:
+                    return False
+                return True
+            if "text/html" in ctype:
+                return False
+            return len(head) > 0
+        except Exception:
+            return False
+
+    def _resolve_player_url(self, video_id, player_id, episode_index=None, episode_id=None):
+        """对指定播放源取 movieDetails + analysisMovieUrl, 返回 (直链, playerId)。"""
+        if episode_id is not None:
+            payload = {"episodeId": episode_id, "id": video_id, "playerId": player_id,
+                       "source": 0, "typeId": "M16", "userId": self.userid}
+        else:
+            payload = {"episodeIndex": str(max(0, int(episode_index or 0))), "id": int(video_id),
+                       "playerId": player_id, "source": 0, "typeId": "M16", "userId": self.userid}
+        result = self._safe_request(
+            f"{self.host}/api/v1/app/play/movieDetails", payload=payload, method="POST")
+        if not result:
+            return "", player_id
+        data = result.get("data", {})
+        parse_url = data.get("url", "")
+        pid = data.get("playerId", player_id)
+        if not parse_url:
+            return "", pid
+        analysis_result = self._safe_request(
+            f"{self.host}/api/v1/app/play/analysisMovieUrl"
+            f"?playerUrl={quote(parse_url, safe='')}&playerId={pid}",
+            method="GET")
+        url = analysis_result.get("data", "") if analysis_result else ""
+        return url or "", pid
+
     def playerContent(self, flag, id, vipflags):
-        """获取播放地址"""
+        """获取播放地址：首选源的地址先验活，死了就按 moviePlayerList
+        换其它播放源逐个验证，全部死光返回空地址、parse=0（永不 parse=1）。
+        实测：仙逆默认源 高清BF 的 exoz 缓存 m3u8 列表可取但全部
+        分片 404（源站已删片），而 高清P/腾讯/高清O 的地址是活的。"""
+        t_start = time.time()
         try:
             parts = id.split("@")
             if len(parts) < 4:
@@ -601,70 +715,60 @@ class Spider(_BaseSpider):
                 return {"jx": "0", "parse": "0", "url": "", "header": {}}
 
             param, playerid, param2, param3 = parts[0], parts[1], parts[2], parts[3]
-
-            # 构建请求参数
             if param3 == "virtual":
-                payload = {
-                    "episodeIndex": str(max(0, int(param) - 1)),
-                    "id": int(param2),
-                    "playerId": playerid,
-                    "source": 0,
-                    "typeId": "M16",
-                    "userId": self.userid,
-                }
+                video_id, ep_index, ep_id = param2, int(param) - 1, None
             else:
-                payload = {
-                    "episodeId": param2,
-                    "id": param,
-                    "playerId": playerid,
-                    "source": 0,
-                    "typeId": "M16",
-                    "userId": self.userid,
-                }
+                video_id, ep_index, ep_id = param, None, param2
 
-            # 获取播放详情
-            result = self._safe_request(
-                f"{self.host}/api/v1/app/play/movieDetails",
-                payload=payload,
-                method="POST"
-            )
+            url, pid = self._resolve_player_url(video_id, playerid, ep_index, ep_id)
+            if url and self._verify_play_url_live(url):
+                print(f"[playerContent] 播放地址已验证可播 (源 {pid})")
+                return {"jx": "0", "parse": "0", "url": url, "header": self._play_header()}
 
-            if not result:
-                return {"jx": "0", "parse": "0", "url": "", "header": {}}
+            # 首选源已死：从 movieDetails 拿 moviePlayerList 换源重试
+            tried = {str(pid)}
+            try:
+                if param3 == "virtual":
+                    payload = {"episodeIndex": str(max(0, int(param) - 1)), "id": int(param2),
+                               "playerId": playerid, "source": 0, "typeId": "M16", "userId": self.userid}
+                else:
+                    payload = {"episodeId": param2, "id": param,
+                               "playerId": playerid, "source": 0, "typeId": "M16", "userId": self.userid}
+                result = self._safe_request(
+                    f"{self.host}/api/v1/app/play/movieDetails", payload=payload, method="POST")
+                plist = (result or {}).get("data", {}).get("moviePlayerList", []) or []
+            except Exception:
+                plist = []
+            for item in plist:
+                if time.time() - t_start > 24:
+                    break
+                # moviePlayerList 条目键是 id / moviePlayerName
+                alt = item.get("playerId") or item.get("id")
+                if alt is None or str(alt) in tried:
+                    continue
+                tried.add(str(alt))
+                try:
+                    u2, pid2 = self._resolve_player_url(video_id, alt, ep_index, ep_id)
+                except Exception:
+                    continue
+                if u2 and self._verify_play_url_live(u2):
+                    print(f"[playerContent] 首选源已死，换源 {pid2} 已验证可播")
+                    return {"jx": "0", "parse": "0", "url": u2, "header": self._play_header()}
 
-            data = result.get("data", {})
-            parse_url = data.get("url", "")
-            playerid = data.get("playerId", playerid)
-
-            if not parse_url:
-                print(f"[playerContent] 未获取到播放URL")
-                return {"jx": "0", "parse": "0", "url": "", "header": {}}
-
-            # 解析实际播放地址
-            analysis_result = self._safe_request(
-                f"{self.host}/api/v1/app/play/analysisMovieUrl"
-                f"?playerUrl={quote(parse_url, safe='')}&playerId={playerid}",
-                method="GET"
-            )
-
-            url = analysis_result.get("data", "") if analysis_result else ""
-
-            print(f"[playerContent] 获取播放地址成功")
-            return {
-                "jx": "0",
-                "parse": "0",
-                "url": url,
-                "header": {
-                    "User-Agent": (
-                        "Mozilla/5.0 (iPhone; CPU iPhone OS 13_2_3 like Mac OS X) "
-                        "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/13.0.3 "
-                        "Mobile/15E148 Safari/604.1"
-                    )
-                },
-            }
+            print(f"[playerContent] 全部播放源均已死，返回空地址")
+            return {"jx": "0", "parse": "0", "url": "", "header": {}}
         except Exception as e:
             print(f"[playerContent] 获取播放地址失败: {e}")
             return {"jx": "0", "parse": "0", "url": "", "header": {}}
+
+    def _play_header(self):
+        return {
+            "User-Agent": (
+                "Mozilla/5.0 (iPhone; CPU iPhone OS 13_2_3 like Mac OS X) "
+                "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/13.0.3 "
+                "Mobile/15E148 Safari/604.1"
+            )
+        }
 
     # ---------- 框架预留接口 ----------
     def getName(self):

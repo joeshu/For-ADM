@@ -44,13 +44,19 @@ class Spider(Spider):
         self.session.headers.update(self.headers)
 
     def _fetch(self, url):
-        try:
-            resp = self.session.get(url, timeout=self.timeout)
-            resp.encoding = "utf-8"
-            return resp.text
-        except Exception as e:
-            print(f"[{self.name}] 请求失败: {e}")
-            return None
+        # 2026-12-14 修：复用 Session 的 keep-alive 连接在本机出口下会间歇性
+        # 读超时（home 刚通、随后分类/详情连续 15s 超时；同出口 curl/新会话
+        # 实测 1-5s 即通）。改每次新建连接 + 12s 超时重试 1 次，避免一条
+        # 陈旧连接拖死整站；单次调用最坏 24s，仍在 harness 30s 上限内。
+        for _attempt in range(2):
+            try:
+                resp = requests.get(url, headers=self.headers, timeout=12)
+                resp.encoding = "utf-8"
+                return resp.text
+            except Exception as e:
+                print(f"[{self.name}] 请求失败: {e}")
+                continue
+        return None
 
     def _fix_pic(self, url):
         if not url:
@@ -354,11 +360,11 @@ class Spider(Spider):
         # 请求播放页
         html = self._fetch(play_page_url)
         if not html:
-            # 请求失败，返回播放页 URL 让客户端尝试
+            # 请求失败：只返直链，永不 parse=1，也不再把播放页 URL 冒充直链返回
             return {
-                "parse": 1,
+                "parse": 0,
                 "playUrl": "",
-                "url": play_page_url,
+                "url": "",
                 "header": {
                     "User-Agent": self.headers["User-Agent"],
                     "Referer": self.base_url + "/",
@@ -407,11 +413,22 @@ class Spider(Spider):
             except Exception as e:
                 print(f"[{self.name}] 解析 player_aaaa 失败: {e}")
 
-        # 如果提取失败，返回播放页 URL 让客户端自行解析
+        # player_aaaa 缺失时再扫一遍页面里的直链 m3u8/mp4；仍无则空链接 parse=0
+        _m = re.search(r'https?://[^\s"\'<>]+\.(?:m3u8|mp4)(?:\?[^\s"\'<>]*)?', html or "")
+        if _m:
+            return {
+                "parse": 0,
+                "playUrl": "",
+                "url": _m.group(0),
+                "header": {
+                    "User-Agent": self.headers["User-Agent"],
+                    "Referer": self.base_url + "/",
+                }
+            }
         return {
-            "parse": 1,
+            "parse": 0,
             "playUrl": "",
-            "url": play_page_url,
+            "url": "",
             "header": {
                 "User-Agent": self.headers["User-Agent"],
                 "Referer": self.base_url + "/",

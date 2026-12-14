@@ -32,6 +32,14 @@ from base.spider import Spider as BaseSpider
 # 2026-12-13 修复: 后端存活, 但 requests 10 秒读超时屡屡失败(TTFB 约 8 秒);
 #   改走 urllib 直传(timeout 30 秒), init 不再联网探 host/取 token(懒认证),
 #   api_request 增加域名轮询 + 业务码过期重认证。token 失败返回 False, 不抛错。
+# 2026-12-14 修复(超时复发): 本机出口 TTFB 进一步恶化到 5~14 秒/请求,
+#   5 个域名中 apinew/w32z7vtd/6a7nnf7 实测仍活(200), umygrx3/rmedphk
+#   40 秒无响应(出口侧无法区分真挂还是被拦, 保留在轮询表里);
+#   旧流程 signUp/signIn+refresh+业务=3 次串行往返必超 harness 30 秒/调用。
+#   实测 signUp 返回的 token 可直接调业务接口, 故去掉 refresh 一步
+#   (存盘旧 token 仍先直接用, 业务码过期时 api_request 会重认证);
+#   设备号取值从 1 万扩到 1 亿(仍 15 位、同一号段前缀), 撞号 403 重试
+#   从常态变为罕见。
 class _AuthExpired(Exception):
     pass
 
@@ -429,7 +437,7 @@ t5lYKfpe8k83ZA==
         if self.device_id and self.device_key:
             return
 
-        self.device_id = str(864150060000000 + random.randint(0, 9999))
+        self.device_id = str(864150060000000 + random.randint(0, 99999999))
         self.device_key = os.urandom(20).hex().upper()
         self.token = ""
         self.token_id = ""
@@ -454,7 +462,14 @@ t5lYKfpe8k83ZA==
             print(f"保存 auth 失败: {e}")
 
     def ensure_token(self):
+        # signUp/signIn 返回的 token 可直接调业务接口, 不再 refresh(省一次
+        # 6~8 秒往返)。存盘旧 token 先直接用; 若已过期, 业务码会触发
+        # api_request 的重认证路径(signIn 失败则换新设备重注册)。
         if self.token_ready and self.token:
+            return True
+        if self.token and self.token_id:
+            self.token_ready = True
+            self.header = self.build_headers()
             return True
         try:
             if not self.token:
@@ -462,7 +477,7 @@ t5lYKfpe8k83ZA==
                     if not self.sign_in():
                         # 设备登录失败(设备未登记/已失效): 换新设备重新注册
                         print("设备登录失败, 换新设备重新注册...")
-                        self.device_id = str(864150060000000 + random.randint(0, 9999))
+                        self.device_id = str(864150060000000 + random.randint(0, 99999999))
                         self.device_key = os.urandom(20).hex().upper()
                         self.registered = False
                         self.save_auth()
@@ -471,31 +486,6 @@ t5lYKfpe8k83ZA==
                 else:
                     if not self.sign_up():
                         return False
-            if not self.apply_auth(
-                self.api_request(
-                    "/App/Authentication/Authenticator/refresh",
-                    {},
-                    auth_path=True,
-                    retry=0,
-                )
-            ):
-                # 存盘旧 token 刷新失败(过期/失效): 重新注册再刷新一次
-                print("旧 token 刷新失败, 重新注册...")
-                self.token = ""
-                self.token_id = ""
-                self.registered = False
-                self.token_ready = False
-                if not self.sign_up():
-                    return False
-                if not self.apply_auth(
-                    self.api_request(
-                        "/App/Authentication/Authenticator/refresh",
-                        {},
-                        auth_path=True,
-                        retry=0,
-                    )
-                ):
-                    return False
         except Exception as e:
             print(f"ensure_token 失败: {e}")
             self.token_ready = False
@@ -524,7 +514,7 @@ t5lYKfpe8k83ZA==
             except Exception as e:
                 if ("已经存在" in str(e) or "403" in str(e)) and _try < 2:
                     print("设备号已存在, 换新设备号重注册...")
-                    self.device_id = str(864150060000000 + random.randint(0, 9999))
+                    self.device_id = str(864150060000000 + random.randint(0, 99999999))
                     self.device_key = os.urandom(20).hex().upper()
                     self.registered = False
                     self.save_auth()

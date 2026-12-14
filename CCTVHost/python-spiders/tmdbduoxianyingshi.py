@@ -14,6 +14,11 @@ import urllib.request
 import urllib.error
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
+try:
+    import requests as _requests
+except Exception:
+    _requests = None
+
 sys.path.append('..')
 try:
     from base.spider import Spider as BaseSpider
@@ -136,11 +141,11 @@ class Spider(BaseSpider):
         self._lock = threading.Lock()
         self._last_err = ""
         self._site_state = {}
-        self.softWait = 30.0
+        self.softWait = 18.0
         self.maxLines = 8
         self.probeLines = True
         self.workers = 3
-        self.probeWait = 8.0
+        self.probeWait = 5.0
 
     def getName(self):
         return "TMDB多线影视"
@@ -164,11 +169,11 @@ class Spider(BaseSpider):
         self._cache = {}
         self._last_err = ""
         self._site_state = {}
-        self.softWait = 30.0
+        self.softWait = 18.0
         self.maxLines = 8
         self.probeLines = True
         self.workers = 3
-        self.probeWait = 8.0
+        self.probeWait = 5.0
         if isinstance(extend, dict):
             if extend.get("tmdb_key"):
                 self.key = str(extend["tmdb_key"]).strip()
@@ -241,7 +246,26 @@ class Spider(BaseSpider):
         req = urllib.request.Request(target, headers=self.headers)
         # 出口抖动 (超时/截断 IncompleteRead) 是瞬时的: 单次失败就判站死会
         # 让 21 站在慢网下全灭, 失败重试一次再定。
+        # 传输层：优先用 requests——实测本机出口代理下 urllib 极不稳定
+        # （api.themoviedb.org 三次有两次 30s 超时失败，requests 次次
+        # 3-5s 成功）；requests 不可用时回落 urllib opener。
         for attempt in range(2):
+            if _requests is not None:
+                try:
+                    proxies = None
+                    p = self.proxy or os.environ.get("https_proxy") or os.environ.get("HTTPS_PROXY")
+                    if p:
+                        proxies = {"http": p, "https": p}
+                    r = _requests.get(target, headers=self.headers, timeout=timeout, proxies=proxies)
+                    if r.status_code != 200:
+                        self._last_err = "HTTP %s %s" % (r.status_code, url[:90])
+                    return r.status_code, r.content
+                except Exception as e:
+                    self._last_err = "%s %s" % (type(e).__name__, url[:90])
+                    if attempt == 0:
+                        time.sleep(0.5)
+                        continue
+                    return 0, b""
             try:
                 with self.opener.open(req, timeout=timeout) as r:
                     raw = r.read()
@@ -284,9 +308,13 @@ class Spider(BaseSpider):
         url = TMDB_API + path + "?" + urllib.parse.urlencode(p)
         data = self._json(url, timeout)
         if data is None:
-            p["language"] = "en-US"
-            url = TMDB_API + path + "?" + urllib.parse.urlencode(p)
-            data = self._json(url, timeout)
+            # 网络失败（URLError/超时）时换语言重试没有意义，只会
+            # 再烧一个超时；只有服务端报错/解析失败才试 en-US。
+            err = self._last_err or ""
+            if err.startswith(("HTTP 5", "JSON解析失败")):
+                p["language"] = "en-US"
+                url = TMDB_API + path + "?" + urllib.parse.urlencode(p)
+                data = self._json(url, timeout)
         return data
 
     def _img(self, path, size=None):
@@ -417,15 +445,25 @@ class Spider(BaseSpider):
             return ""
         return urllib.parse.quote(u, safe=":/?&=%#@!$'()*+,;~[]")
 
+    def _parse_json(self, raw):
+        if not raw:
+            return None
+        try:
+            return json.loads(raw.decode("utf-8", "ignore"))
+        except Exception:
+            return None
+
     def _api(self, prefix, wd):
         base = str(prefix).split("?")[0].rstrip("/")
         q = urllib.parse.quote(str(wd))
-        # 单站 API 在慢出口下常需 3-5s, 7s 超时 + 6s 整批等待会把全部 21 站
-        # 都判超时 (实测全站 "超时" 导致详情无播放地址)。放宽单站超时与
-        # 整批等待: 快网仍提前收满 8 线即停, 慢网也不至于全灭。
-        data = self._json("%s?ac=videolist&wd=%s" % (base, q), 12)
-        if not isinstance(data, dict):
-            data = self._json("%s?ac=detail&wd=%s" % (base, q), 12)
+        # 单站 API 在慢出口下常需 3-5s。网络失败（code 0）时不再试
+        # ac=detail：同一网络下必定同样失败，只会白烧 8s；只有拿到
+        # 200 却不是字典时才试 detail（个别站不支持 videolist）。
+        code, raw = self._fetch("%s?ac=videolist&wd=%s" % (base, q), 8)
+        data = self._parse_json(raw)
+        if not isinstance(data, dict) and code == 200:
+            code, raw = self._fetch("%s?ac=detail&wd=%s" % (base, q), 8)
+            data = self._parse_json(raw)
         if not isinstance(data, dict):
             return []
         return data.get("list") or []
@@ -577,6 +615,19 @@ class Spider(BaseSpider):
         return out
 
     def _pull(self, u, timeout=4, limit=400000):
+        if _requests is not None:
+            try:
+                proxies = None
+                p = self.proxy or os.environ.get("https_proxy") or os.environ.get("HTTPS_PROXY")
+                if p:
+                    proxies = {"http": p, "https": p}
+                with _requests.get(u, headers=self.headers, timeout=timeout,
+                                   proxies=proxies, stream=True) as r:
+                    if r.status_code not in (200, 206):
+                        return r.status_code, b""
+                    return r.status_code, r.raw.read(limit)
+            except Exception:
+                return 0, b""
         try:
             req = urllib.request.Request(u, headers=self.headers)
             with self.opener.open(req, timeout=timeout) as r:
@@ -813,7 +864,7 @@ class Spider(BaseSpider):
             pid = id
         url = str(pid or "").strip()
         if not url or not url.startswith("http"):
-            return {"parse": 1, "url": url, "header": self.headers, "jx": 1}
+            return {"parse": 0, "url": "", "header": self.headers, "jx": 0}
         low = url.lower()
         if ".m3u8" in low or ".mp4" in low:
             return {"parse": 0, "url": self._clean_url(url), "header": self.playHeaders, "jx": 0}
@@ -821,7 +872,8 @@ class Spider(BaseSpider):
             real = self._resolve_share(url)
             if real:
                 return {"parse": 0, "url": real, "header": self.playHeaders, "jx": 0}
-            return {"parse": 1, "url": url, "header": self.playHeaders, "jx": 1}
+            # share 页解不出直链时返回空地址、parse=0, 永不走网页播放。
+            return {"parse": 0, "url": "", "header": self.playHeaders, "jx": 0}
         return {"parse": 0, "url": self._clean_url(url), "header": self.playHeaders, "jx": 0}
 
     def _resolve_share(self, url):

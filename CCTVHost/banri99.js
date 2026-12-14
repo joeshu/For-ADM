@@ -5,8 +5,8 @@
 // vodParser all return decrypted data from this machine. AES-256-CBC key is
 // the session uuid with '-' removed; responses are raw-deflate compressed
 // after decryption. No account credentials: anonymous visitor token only.
-var Source={id:'banri99',name:'半日99',origin:'http://103.217.190.91:19987/app/bn',version:'0.1.0'};
-var CCTVHostMetadata={id:'joeshu.banri99',title:'半日99',author:'joeshu',site:Source.origin,version:'0.1.0',requiredVersion:'0.0.1',description:'分类片库、搜索、完整分集与直连/解析线路。',detailCacheDuration:0,
+var Source={id:'banri99',name:'半日99',origin:'http://103.217.190.91:19987/app/bn',version:'0.1.1'};
+var CCTVHostMetadata={id:'joeshu.banri99',title:'半日99',author:'joeshu',site:Source.origin,version:'0.1.1',requiredVersion:'0.0.1',description:'分类片库、搜索、完整分集与直连/解析线路。',detailCacheDuration:0,
  modules:[{id:'home',title:'首页推荐',functionName:'loadHome',cacheDuration:300,params:[]},
  {id:'catalog',title:'分类片库',functionName:'loadCatalog',cacheDuration:60,params:[{name:'kind',title:'分类',type:'enumeration',value:'1',enumOptions:[{"title":"电影","value":"1"},{"title":"电视剧","value":"2"},{"title":"动漫","value":"3"},{"title":"综艺","value":"4"},{"title":"短剧","value":"22"},{"title":"少儿","value":"20"},{"title":"纪录片","value":"5"},{"title":"直播","value":"23"}]},{name:'page',title:'页码',type:'page',value:'1'}]},
  {id:'searchList',title:'搜索影片',functionName:'search',cacheDuration:0,params:[{name:'keyword',title:'片名',type:'input',description:'例如：仙逆'},{name:'page',title:'页码',type:'page',value:'1'}]},
@@ -449,15 +449,60 @@ async function resolveResource(params){
   var ticket=a99ParseEpisode(link);
   var parts=ticket.split('@');
   if(parts.length<4) throw new Error('请选择本站组件内的分集');
-  var epStr=parts[0],from=parts[1];
+  var epStr=parts[0],from=parts[1],vodId=parts[2],digits=parts[3];
   var cut=epStr.indexOf('$');
   var epUrl=cut>=0?epStr.slice(cut+1):epStr;
-  var epName=cut>=0?epStr.slice(0,cut):'正片';
+  var lastError;
+  try{ return await a99ResolveLine(from,epUrl); }
+  catch(e){ lastError=e; }
+  // 首选线路死地址/解析失败时，换同集其他线路（最多再试 5 条）；
+  // 详情重取失败则保留首选线路的原始错误。
+  try{
+    var detail=await loadDetail(a99VodLink(vodId));
+    var eps=detail.episodeItems||[],tried=[from],attempts=0;
+    for(var i=0;i<eps.length&&attempts<5;i++){
+      var children=eps[i].childItems||[];
+      for(var j=0;j<children.length&&attempts<5;j++){
+        var tk;
+        try{ tk=a99ParseEpisode(children[j].link||children[j].id); }catch(_){ continue; }
+        var pp=tk.split('@');
+        if(pp.length<4||pp[3]!==digits) continue;
+        if(tried.indexOf(pp[1])>=0) continue;
+        tried.push(pp[1]); attempts++;
+        var cut2=pp[0].indexOf('$');
+        var url2=cut2>=0?pp[0].slice(cut2+1):pp[0];
+        try{ return await a99ResolveLine(pp[1],url2); }
+        catch(e2){ lastError=e2; }
+      }
+    }
+  }catch(_){ /* keep primary error */ }
+  throw lastError;
+}
+/* 2026-12-14 实测：直连线路返回的签名 m3u8 未必能播——4K 线的
+ * svip.tyghyj.com 地址常 302 到已停用的源站（aibox.eu.org/110，402
+ * DEPLOYMENT_DISABLED），而同集专线/自营线同一时间返回 200 #EXTM3U。
+ * 旧逻辑只认 URL 形状直接返回，App 拿到死地址才在解码时失败。
+ * 现对 m3u8 先探活：200 且以 #EXTM3U 开头才算可用；明确 4xx/5xx
+ * 判死后自动换同集其他线路；3xx/传输失败无法定论时原样返回。 */
+async function a99ProbeM3u8(url){
+  try{
+    var r=await CCTVHttp.get(url,{headers:{'User-Agent':A99_UA},timeout:15000});
+    var st=r.statusCode||r.status;
+    if(st===200) return typeof r.data==='string'&&/^\s*#EXTM3U/.test(r.data);
+    if(st>=400&&st<600) return false;
+    return null;
+  }catch(e){ return null; }
+}
+async function a99ResolveLine(from,epUrl){
   var player=(A99.player||{})[from];
   if(!player) throw new Error('此线路暂不可用，请更换其他线路');
   var lineName=a99Text(player.name||from)||from;
   if(player.type===0){
     if(!/^https?:\/\//.test(epUrl)) throw new Error('此分集暂无可用线路');
+    if(/\.m3u8(\?[^#]*)?$/i.test(epUrl)){
+      var live=await a99ProbeM3u8(epUrl);
+      if(live===false) throw new Error('该线路地址已失效');
+    }
     return [{name:lineName,url:epUrl,playerType:'app',customHeaders:{},description:'直连线路'}];
   }
   var ids=String(player.parseUrl||'').split(',').map(function(s){ return s.trim(); }).filter(Boolean);

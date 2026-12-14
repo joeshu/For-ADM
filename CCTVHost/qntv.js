@@ -1,7 +1,7 @@
 var CCTVHostMetadata = {
   id: "joeshu.qntv", title: "青柠 TV", author: "joeshu",
   description: "首页精选、电影/电视剧/动漫/综艺、搜索、热搜、分集与访客播放资源。",
-  site: "https://qntv28.app", version:"0.1.0", requiredVersion: "0.0.1",
+  site: "https://qntv28.app", version:"0.1.1", requiredVersion: "0.0.1",
   detailCacheDuration: 60,
   modules: [
     { id: "home", title: "首页精选", functionName: "loadHome", cacheDuration: 300, params: [] },
@@ -162,7 +162,7 @@ async function discoverBases(force) {
     try { return cached.urls.map(origin); } catch (_) { /* Recover corrupt/stale configuration. */ }
   }
   try {
-    var response = await CCTVHttp.get(YQK.site+"/js/baseUrlList.js", { headers: { Referer: YQK.site+"/" } });
+    var response = await CCTVHttp.get(YQK.site+"/js/baseUrlList.js", { timeout:20000, headers: { Referer: YQK.site+"/" } });
     var match = String(response.data).match(/(?:var|let|const)\s+baseApiList\s*=\s*(\[[\s\S]*?\])/);
     if (match) {
       var parsed=JSON.parse(match[1]);
@@ -197,7 +197,7 @@ async function apiRequest(path, params, budget) {
     var response;
     try {
       var body=await makeBody(params);yqkBudgetCheck(budget);
-      response = await CCTVHttp.post(bases[i]+path, body, { headers: {
+      response = await CCTVHttp.post(bases[i]+path, body, { timeout:20000, headers: {
         "Content-Type": "application/json;charset=UTF-8", Referer: YQK.site+"/", Origin: YQK.site,
         "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148"
       } });

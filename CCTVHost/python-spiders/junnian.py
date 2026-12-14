@@ -248,16 +248,28 @@ class Spider(Spider):
             try: return rsp.content.decode('utf-8', 'ignore')
             except Exception: return ""
 
-    def _get_json(self, url, timeout=8):
+    def _get_json(self, url, timeout=15):
         try:
             text = self._rsp_text(self.fetch(url, headers=self.header, timeout=timeout))
             return json.loads(text) if text else None
         except Exception:
             return None
 
-    @staticmethod
-    def _get_json_raw(url, timeout=7):
-        """独立请求（副源并发用）"""
+    def _get_json_raw(self, url, timeout=10):
+        """独立请求（副源并发用）。优先走 self.fetch（经代理/系统请求栈），
+        不要用 urllib 直连：本机出口经代理，直接连会被拦，副源聚合
+        在本地永远拿不到；手机上自有网络，self.fetch 同样可用。"""
+        try:
+            text = self._rsp_text(self.fetch(url, headers={"User-Agent": UA}, timeout=timeout))
+            return json.loads(text) if text else None
+        except Exception:
+            pass
+        try:
+            import requests as _rq
+            r = _rq.get(url, headers={"User-Agent": UA}, timeout=timeout)
+            return json.loads(r.text)
+        except Exception:
+            pass
         try:
             import urllib.request as ur, ssl
             ctx = ssl.create_default_context()
@@ -294,13 +306,13 @@ class Spider(Spider):
         def fetch_one(name, api):
             try:
                 enc = quote(title, safe='')
-                r   = self._get_json_raw(api + "?ac=videolist&wd=" + enc + "&pg=1", timeout=6)
+                r   = self._get_json_raw(api + "?ac=videolist&wd=" + enc + "&pg=1", timeout=10)
                 if not r or not r.get("list"):
                     return
                 for item in r["list"]:
                     if title in item.get("vod_name", ""):
                         d = self._get_json_raw(
-                            api + "?ac=videolist&ids=" + str(item["vod_id"]), timeout=6)
+                            api + "?ac=videolist&ids=" + str(item["vod_id"]), timeout=10)
                         if d and d.get("list"):
                             sec = d["list"][0]
                             f, u = sec.get("vod_play_from",""), sec.get("vod_play_url","")
@@ -313,7 +325,7 @@ class Spider(Spider):
         threads = [threading.Thread(target=fetch_one, args=(n, a), daemon=True)
                    for n, a in SEC_APIS]
         for t in threads: t.start()
-        for t in threads: t.join(timeout=7)
+        for t in threads: t.join(timeout=8)
 
     def _build_detail(self, item):
         content = re.sub(r'<[^>]+>', '',
@@ -356,6 +368,53 @@ class Spider(Spider):
                 kept_froms.append(f)
                 kept_urls.append("#".join(eps))
 
+        # 首集存活探测：量子主源的老条目直链常已 404（dated 路径过期），
+        # 只凭正则会把死线路排在前面。逐组探首集（Range+stream 只取
+        # 前 8KB，不下载整文件；并行探在本机代理上会互相拖慢到全超
+        # 时，改顺序探）：404 的组丢弃（文件已删，手机上也一样死）；
+        # 200/206 的组排到前面；ProxyError/超时等判不出的保留原位
+        # （可能是本机出口被拦，手机上未必死）。全局预算 12s，探到
+        # 第一个活组后即停，详情总耗时控制在 30s 调用上限内。
+        if len(kept_froms) > 1:
+            deadline = time.time() + 12
+            live_idx, unknown_idx, dead_idx = [], [], []
+            for i in range(len(kept_froms)):
+                if live_idx or time.time() > deadline:
+                    unknown_idx.append(i)
+                    continue
+                try:
+                    first = kept_urls[i].split("#", 1)[0]
+                    u = first.split("$", 1)[1].strip() if "$" in first else first.strip()
+                    t_left = max(2.0, deadline - time.time())
+                    try:
+                        r = self.fetch(u, headers={"User-Agent": UA, "Range": "bytes=0-8191"},
+                                       timeout=min(8.0, t_left), stream=True)
+                    except TypeError:
+                        r = self.fetch(u, headers={"User-Agent": UA, "Range": "bytes=0-8191"},
+                                       timeout=min(8.0, t_left))
+                    code = getattr(r, "status_code", 200)
+                    try:
+                        r.close()
+                    except Exception:
+                        pass
+                    if code == 404:
+                        dead_idx.append(i)
+                    elif code in (200, 206):
+                        live_idx.append(i)
+                        break
+                    else:
+                        unknown_idx.append(i)
+                except Exception as e:
+                    if getattr(e, "code", None) == 404 or "404" in str(e):
+                        dead_idx.append(i)
+                    else:
+                        unknown_idx.append(i)
+            order = live_idx + unknown_idx + \
+                [i for i in range(len(kept_froms))
+                 if i not in live_idx and i not in unknown_idx and i not in dead_idx]
+            kept_froms = [kept_froms[i] for i in order]
+            kept_urls = [kept_urls[i] for i in order]
+
         return {
             "vod_id":       str(item.get("vod_id", "")),
             "vod_name":     item.get("vod_name",    "未知"),
@@ -382,7 +441,7 @@ class Spider(Spider):
         now = int(time.time())
         if self._home_cache and now - self._home_cache_time < 300:
             return {"list": self._home_cache}
-        data = self._get_json(PRI_API + "?ac=videolist&pg=1&by=time", timeout=8)
+        data = self._get_json(PRI_API + "?ac=videolist&pg=1&by=time", timeout=15)
         if not data or not data.get("list"):
             return {"list": []}
         cards = [self._item_to_card(i) for i in data["list"]]
@@ -426,7 +485,7 @@ class Spider(Spider):
             cached = _cache.get("cat_" + url)
             if cached: return cached
 
-            data = self._get_json(url, timeout=8)
+            data = self._get_json(url, timeout=15)
             if not data:
                 return {"page": page, "pagecount": 1, "limit": 20, "total": 0, "list": []}
 
@@ -452,7 +511,7 @@ class Spider(Spider):
         cached = _cache.get("det_" + vod_id)
         if cached: return cached
 
-        data = self._get_json(PRI_API + "?ac=videolist&ids=" + vod_id, timeout=8)
+        data = self._get_json(PRI_API + "?ac=videolist&ids=" + vod_id, timeout=15)
         if not data or not data.get("list"):
             return {"list": []}
 
@@ -476,7 +535,7 @@ class Spider(Spider):
             encoded = quote(key, safe='')
             data    = self._get_json(
                 PRI_API + "?ac=videolist&wd=%s&pg=%d" % (encoded, page),
-                timeout=10)
+                timeout=15)
             if not data or not data.get("list"):
                 return {"list": []}
             return {"list": [self._item_to_card(i) for i in data["list"]]}

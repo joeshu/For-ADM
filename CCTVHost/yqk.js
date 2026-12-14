@@ -1,7 +1,7 @@
 var CCTVHostMetadata = {
   id: "joeshu.yqk", title: "一起看", author: "joeshu",
   description: "首页精选、电影/电视剧/动漫/综艺、搜索、热搜、分集与访客播放资源。",
-  site: "https://yqk18.app", version:"0.9.3", requiredVersion: "0.0.1",
+  site: "https://yqk18.app", version:"0.9.4", requiredVersion: "0.0.1",
   detailCacheDuration: 60,
   modules: [
     { id: "home", title: "首页精选", functionName: "loadHome", cacheDuration: 300, params: [] },
@@ -167,7 +167,7 @@ async function discoverBases(force,budget) {
   }
   try {
     yqkBudgetCheck(budget);
-    var response = await CCTVHttp.get(YQK.site+"/js/baseUrlList.js", { timeout:yqkRequestTimeout(budget,12000), headers: { Referer: YQK.site+"/" } });
+    var response = await CCTVHttp.get(YQK.site+"/js/baseUrlList.js", { timeout:yqkRequestTimeout(budget,20000), headers: { Referer: YQK.site+"/" } });
     yqkBudgetCheck(budget);
     var match = String(response.data).match(/(?:var|let|const)\s+baseApiList\s*=\s*(\[[\s\S]*?\])/);
     if (match) {
@@ -203,7 +203,7 @@ async function apiRequest(path, params, budget) {
     var response;
     try {
       var body=await makeBody(params);yqkBudgetCheck(budget);
-      response = await CCTVHttp.post(bases[i]+path, body, { timeout:yqkRequestTimeout(budget,15000), headers: {
+      response = await CCTVHttp.post(bases[i]+path, body, { timeout:yqkRequestTimeout(budget,20000), headers: {
         "Content-Type": "application/json;charset=UTF-8", Referer: YQK.site+"/", Origin: YQK.site,
         "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148"
       } });

@@ -1,7 +1,7 @@
 // Standalone 看剧AI adapter, derived from the tested Souju engine; isolated site signature, session and quota namespace.
 // Public web protocol observed on ai.kanju25.com, 2026-11-02.
 // Uses the site's normal anonymous visitor session. No account credentials.
-var CCTVHostMetadata={id:'joeshu.kanju',title:'看剧AI',author:'joeshu',site:'https://ai.kanju25.com',version:'0.1.2',requiredVersion:'0.0.1',description:'最新片单、分集完整性核对、AI额度状态与直连回退。',detailCacheDuration:0,
+var CCTVHostMetadata={id:'joeshu.kanju',title:'看剧AI',author:'joeshu',site:'https://ai.kanju25.com',version:'0.1.3',requiredVersion:'0.0.1',description:'最新片单、分集完整性核对、AI额度状态与直连回退。',detailCacheDuration:0,
  modules:[{id:'home',title:'首页推荐',functionName:'loadHome',cacheDuration:300,params:[]},
  {id:'catalog',title:'分类片库',functionName:'loadCatalog',cacheDuration:60,params:[{name:'kind',title:'分类',type:'enumeration',value:'movie',enumOptions:[{title:'电影',value:'movie'},{title:'电视剧',value:'series'},{title:'动漫',value:'anime'},{title:'综艺',value:'variety'},{title:'短剧',value:'short_drama'},{title:'纪录片',value:'documentary'}]},{name:'page',title:'页码',type:'page',value:'1'}]},
  {id:'searchList',title:'搜索影片',functionName:'search',cacheDuration:0,params:[{name:'keyword',title:'片名',type:'input',description:'例如：流浪地球、庆余年'},{name:'page',title:'页码',type:'page',value:'1'}]},
@@ -58,7 +58,11 @@ async function sjRaw(path,body,cookie){
  if(!/^\/v1\//.test(path)||/[\r\n]/.test(path))throw new Error('无效接口路径');
  var method=body?'POST':'GET',ts=String(Date.now()),nonce=sjNonce();var headers={Accept:'application/json','Content-Type':'application/json',Referer:SOUJU.site+'/',Origin:SOUJU.site,'x-ai-movie-timestamp':ts,'x-ai-movie-nonce':nonce,'x-ai-movie-signature':sjHmac(SOUJU.signingKey,method+'\n'+path+'\n'+ts+'\n'+nonce)};
  if(cookie)headers.Cookie=cookie;
- return body?await CCTVHttp.post(SOUJU.site+path,body,{headers:headers}):await CCTVHttp.get(SOUJU.site+path,{headers:headers});
+ // POST body must be a string: strict net.http implementations (Node http
+ // req.write / native bridges) reject a raw object with a TypeError
+ // ("chunk"/"string" argument must be of type string). Stringify here;
+ // sibling adapters (yingxiang, banri99) already post strings.
+ return body?await CCTVHttp.post(SOUJU.site+path,JSON.stringify(body),{headers:headers}):await CCTVHttp.get(SOUJU.site+path,{headers:headers});
 }
 async function sjSession(){
  if(sjSessionPromise)return sjSessionPromise;

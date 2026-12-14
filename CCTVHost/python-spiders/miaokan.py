@@ -14,7 +14,7 @@
 3. 多层级卡片解析，data-src 懒加载图片正确提取。
 4. 底部筛选器: 支持地区、类型、年份、排序筛选。
 5. 播放采用 wasmtime + WASM 直接提取 m3u8 直链（parse:0），无 Node.js 依赖。
-   如果 wasmtime 不可用，回退到 parse:1 网页解析。
+   如果 wasmtime 不可用或提取失败，返回空地址（parse:0），永不走网页解析。
 6. 实时抓取动态域名，防止网站更换域名。
 7. 兼容 FongMi/TV (T3) & WebHomeTV / PeekPro (T4)。
 """
@@ -55,18 +55,22 @@ class Spider(Spider):
     # 域名发布页（实时获取最新可用域名）
     _domain_portal = 'https://4kvm.site'
 
-    # 已知备用域名列表（用于动态域名探测兜底）
+    # 已知备用域名列表（用于动态域名探测兜底）。顺序按 2026-12-14 本机
+    # 实测可达性排：4kvm.cc / 4kvms.com / 4kvm.me / 4kvm.net / 4kvm.org /
+    # 4kvm.pro / 4kvm.tv / 4kvms.net 均 200；4kvms.org 超时、4kvm.com
+    # 被代理拒，排在最后。www.4kvms.org 是旧默认 host，已死。
     _known_domains = [
-        'https://www.4kvms.org',
-        'https://www.4kvms.com',
-        'https://www.4kvm.org',
         'https://www.4kvm.cc',
-        'https://www.4kvm.com',
+        'https://www.4kvms.com',
         'https://www.4kvm.me',
         'https://www.4kvm.net',
+        'https://www.4kvm.org',
         'https://www.4kvm.pro',
-        'https://www.4kvm.top',
         'https://www.4kvm.tv',
+        'https://www.4kvms.net',
+        'https://www.4kvms.org',
+        'https://www.4kvm.com',
+        'https://www.4kvm.top',
     ]
 
     # 上次域名探测时间（每小时探测一次）
@@ -154,7 +158,10 @@ class Spider(Spider):
     # ===================================================================
 
     def _detect_domain(self):
-        """实时探测最新可用域名"""
+        """实时探测最新可用域名。旧版先抓发布页再逐个试域名，发布页
+        返回的首个域名（4kvms.org）已死、每域名 10s 超时，init 一次
+        探测能烧掉 100s 以上，harness 30s 上限直接掐死。改成先试
+        已知域名（按实测可达性排序，命中即停），发布页只作兜底。"""
         now = time.time()
         # 每小时探测一次
         if now - self._last_domain_check < self._domain_cache_hours * 3600:
@@ -162,15 +169,15 @@ class Spider(Spider):
 
         self._last_domain_check = now
 
-        # 方法1: 从域名发布页 https://4kvm.site 提取所有域名
-        discovered = self._fetch_domains_from_portal()
-        for domain in discovered:
+        # 方法1: 从已知域名列表中探测可用的（命中即停）
+        for domain in self._known_domains:
             if self._test_domain(domain):
                 self.host = domain
                 return self.host
 
-        # 方法2: 从已知域名列表中探测可用的
-        for domain in self._known_domains:
+        # 方法2: 从域名发布页 https://4kvm.site 提取所有域名
+        discovered = self._fetch_domains_from_portal()
+        for domain in discovered:
             if self._test_domain(domain):
                 self.host = domain
                 return self.host
@@ -198,10 +205,24 @@ class Spider(Spider):
         return domains
 
     def _test_domain(self, domain):
-        """测试域名是否可访问且是4K影视站点"""
+        """测试域名是否可访问且是4K影视站点。只读前 8KB（'4k' 在
+        <title> 里就有），不要拉整页：首页 676KB，经慢出口全拉
+        要 10s+，探测 10 个域名会把 harness 30s 上限烧光。"""
         try:
-            r = self.fetch(domain, headers=self.header, timeout=10)
-            text = r.text if hasattr(r, 'text') else r.content.decode('utf-8', errors='ignore')
+            try:
+                r = self.fetch(domain, headers=self.header, timeout=8, stream=True)
+            except TypeError:
+                r = self.fetch(domain, headers=self.header, timeout=8)
+            text = ''
+            try:
+                it = r.iter_content(8192)
+                text = (next(it, b'') or b'').decode('utf-8', 'ignore')
+            except Exception:
+                text = r.text if hasattr(r, 'text') else r.content.decode('utf-8', errors='ignore')
+            try:
+                r.close()
+            except Exception:
+                pass
             return r.status_code == 200 and ('4k' in text.lower() or '影视' in text or 'movie-card' in text)
         except Exception:
             return False
@@ -892,7 +913,7 @@ class Spider(Spider):
         """
         播放解析。
         优先通过 wasmtime + WASM 提取 m3u8 直链（parse:0 直播）。
-        如果 wasmtime 不可用，回退到 parse:1 网页解析。
+        如果 wasmtime 不可用或提取失败，返回空地址（parse:0），永不走网页解析。
         """
         try:
             play_id = str(id or '')
@@ -960,17 +981,11 @@ class Spider(Spider):
                         },
                     }
 
-            # 回退: parse:1 网页解析
-            if play_id.startswith('/play/'):
-                url = self.host + play_id
-            elif play_id.startswith('http'):
-                url = play_id
-            else:
-                url = self.host + '/play/' + vod_slug
-
+            # WASM 提取失败 / wasmtime 不可用：返回空地址、parse=0，
+            # 永不走网页解析（parse=1）。
             return {
-                'parse': 1,
-                'url': url,
+                'parse': 0,
+                'url': '',
                 'header': {
                     'User-Agent': self.header['User-Agent'],
                     'Referer': self.host + '/',

@@ -236,18 +236,30 @@ class Spider(BaseSpider):
             vm = re.search(r'const\s+playPageUrl\s*=\s*["\']([^"\']+)', txt, re.I)
             cm = re.search(r'const\s+secretKeySeed\s*=\s*["\']([^"\']+)', txt, re.I)
             if not vm or not cm or not timestamp: return ''
-            api = 'https://hd.ticktockwow.com/smartplay-cache/api/webvideo_ty.php'
-            t = int(time.time())
-            body = json.dumps({'vkey':vm.group(1), 'code':cm.group(1), 't':t, 'signature':hashlib.md5(str(t).encode('utf-8')).hexdigest()})
-            h = dict(self.headers)
-            h.update({'Referer':self.host + '/static/player/artplayer/', 'Origin':self.host, 'Content-Type':'application/json', 'Accept':'application/json,text/plain,*/*'})
-            r = self.post(api, headers=h, data=body, timeout=15)
-            text = r.content.decode(getattr(r, 'encoding', None) or 'utf-8', 'ignore') if hasattr(r, 'content') else (getattr(r, 'text', '') or '')
-            js = json.loads(text)
-            enc = (js or {}).get('url','')
-            u = self.decodeArtUrl(enc, timestamp)
-            u = u.replace('\\/', '/') if u else ''
-            return u if self.isVideoFormat(u) else ''
+            # smartplay-cache 的 443 在本机出口上间歇性超时, https 失败
+            # 后改走 http 再试一次 (接口本身同时监听 80/443, 响应一致)。
+            for api in ('https://hd.ticktockwow.com/smartplay-cache/api/webvideo_ty.php',
+                        'http://hd.ticktockwow.com/smartplay-cache/api/webvideo_ty.php'):
+                try:
+                    t = int(time.time())
+                    body = json.dumps({'vkey':vm.group(1), 'code':cm.group(1), 't':t, 'signature':hashlib.md5(str(t).encode('utf-8')).hexdigest()})
+                    h = dict(self.headers)
+                    h.update({'Referer':self.host + '/static/player/artplayer/', 'Origin':self.host, 'Content-Type':'application/json', 'Accept':'application/json,text/plain,*/*'})
+                    r = self.post(api, headers=h, data=body, timeout=8)
+                    text = r.content.decode(getattr(r, 'encoding', None) or 'utf-8', 'ignore') if hasattr(r, 'content') else (getattr(r, 'text', '') or '')
+                    js = json.loads(text)
+                    enc = (js or {}).get('url','')
+                    u = self.decodeArtUrl(enc, timestamp)
+                    u = u.replace('\\/', '/') if u else ''
+                    # smartplay 回的是带签名的直链 (如火山 TOS 地址), 常无
+                    # .m3u8/.mp4 后缀, 不能用 isVideoFormat 卡掉, 只要是
+                    # http(s) 地址就放行。
+                    if u.startswith('http://') or u.startswith('https://'):
+                        return u
+                except Exception as e:
+                    self.log('smartplay %s 失败 %s' % (api.split(':')[0], e))
+                    continue
+            return ''
         except Exception as e:
             self.log('smartplay解析失败 %s' % e); return ''
 
@@ -283,6 +295,10 @@ class Spider(BaseSpider):
                 u = self.decodeArtUrl(it.get('url',''), ts.group(1))
                 if u:
                     u = self.fix(u)
+                    # 直链可能无媒体后缀 (如带签名的 TOS 地址), 只要是
+                    # http(s) 地址就放行, 不要用 isVideoFormat 卡掉。
+                    if u.startswith('http://') or u.startswith('https://'):
+                        return u
                     if self.isVideoFormat(u): return u
         except Exception as e:
             self.log('artplayer qualities解析失败 %s' % e)
@@ -304,13 +320,37 @@ class Spider(BaseSpider):
         final = self.parseArtPlayer(url, id, (data or {}).get('link_next',''))
         if final:
             return {'parse':0, 'url':final, 'header':self.makePlayHeader(final)}
+        # artplayer 页的 isSmartPlay 是服务端按请求分配的: 同一集有时
+        # 给 smartplay (能解出直链), 有时给 qualities 加密页 (本站
+        # 的 qualities 密钥已换, 本地解不开)。第一次没解出来时, 重新
+        # 抓播放页拿新 hex 再试 artplayer, 有机会分到 smartplay。
+        # 最多再试 2 次, 总预算 25s（harness 单调用上限 30s）。
+        if url and re.fullmatch(r'[0-9a-fA-F]+', url or ''):
+            t_end = time.time() + 25
+            for _ in range(2):
+                if time.time() > t_end:
+                    break
+                txt2 = self.getHtml(id, self.host + '/')
+                m2 = re.search(r'var\s+player_[a-zA-Z0-9_]+\s*=\s*(\{[\s\S]*?\})\s*</script>', txt2, re.I)
+                data2 = None
+                if m2:
+                    try: data2 = json.loads(m2.group(1))
+                    except Exception: data2 = None
+                url2 = self.decodePlayerUrl(data2 or {})
+                if url2 and url2 != url:
+                    if self.isVideoFormat(url2):
+                        fu = self.fix(url2)
+                        return {'parse':0, 'url':fu, 'header':self.makePlayHeader(fu)}
+                    final2 = self.parseArtPlayer(url2, id, (data2 or {}).get('link_next',''))
+                    if final2:
+                        return {'parse':0, 'url':final2, 'header':self.makePlayHeader(final2)}
+                    url = url2
         mm = re.search(r'(https?:\\?/\\?/[^"\']+?\.(?:m3u8|mp4)[^"\']*)', txt, re.I)
         if mm:
             u = self.fix(mm.group(1))
             return {'parse':0, 'url':u, 'header':self.makePlayHeader(u)}
-        if url and re.match(r'https?://', url):
-            return {'parse':1, 'url':url, 'header':self.headers}
-        return {'parse':1, 'url':id, 'header':self.headers}
+        # 取不到直链时返回空地址、parse=0, 永不走网页播放 (parse=1)。
+        return {'parse':0, 'url':'', 'header':self.headers}
 
 spider = Spider()
 # --- System Signature ---

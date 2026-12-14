@@ -141,6 +141,7 @@ class Spider(SpiderBase):
             "Connection": "keep-alive",
         }
 
+        last_code, last_err = -1, ""
         for attempt in range(2):
             try:
                 req = urllib.request.Request(target_url, headers=headers)
@@ -164,13 +165,35 @@ class Spider(SpiderBase):
             except urllib.error.HTTPError as e:
                 if attempt == 0:
                     continue
-                return {"code": e.code, "text": "", "err": str(e), "final_url": target_url}
+                last_code, last_err = e.code, str(e)
+                break
             except Exception as e:
                 if attempt == 0:
                     continue
-                return {"code": -1, "text": "", "err": str(e), "final_url": target_url}
+                last_code, last_err = -1, str(e)
+                break
 
-        return {"code": -1, "text": "", "err": "timeout", "final_url": target_url}
+        # 2026-12-14 修复: urllib 在慢出口下偶发截断(IncompleteRead /
+        # Content-Length 短读; 本机实测 m3u8 约 99KB 在 81KB 处断连, 两次
+        # urllib 均失败, localProxy 直接报 "Failed to fetch M3U8")。
+        # 传输层失败时改走宿主 requests 补救一次(惰性 import, 没有也不影响)。
+        if last_code == -1:
+            try:
+                import requests as _rq
+                try:
+                    _r = _rq.get(target_url, headers=headers, timeout=15)
+                except Exception as _ssl_e:
+                    if "SSL" in type(_ssl_e).__name__:
+                        _r = _rq.get(target_url, headers=headers, timeout=15, verify=False)
+                    else:
+                        raise
+                return {"code": _r.status_code, "text": _r.text, "err": "",
+                        "final_url": _r.url}
+            except Exception:
+                pass
+
+        return {"code": last_code, "text": "", "err": last_err or "timeout",
+                "final_url": target_url}
 
     def homeContent(self, filter):
         classes = [
@@ -618,7 +641,9 @@ class Spider(SpiderBase):
             if upper_line.startswith("#EXT-X-KEY") and ad_pattern.search(line):
                 continue
 
-            if upper_line.startswith("#EXT-X-DISCONTINUITY"):
+            # 2026-12-14 修复: 只认行尾裸 #EXT-X-DISCONTINUITY; 旧版 startswith
+            # 会把 #EXT-X-DISCONTINUITY-SEQUENCE 也当成分隔符吃掉(同 v3  bug #1)。
+            if re.match(r'^#EXT-X-DISCONTINUITY[ \t]*$', line):
                 pending_discontinuity = True
                 continue
 

@@ -129,6 +129,19 @@ async function loadDetail(link){
 var LxDirectSources=['mj','jl','fy','360zy','dytt','ik','md'];
 var LxMediaRe=/\.(m3u8|mp4|mkv|flv|mov|webm)(\?[^#]*)?$/i;
 var LxSearchCache={};
+/* 2026-12-14 实测：直连源返回的地址未必能播（jl 的 jimaoys92 全 403、
+ * 360zy 的 vod2.maowushi.com 502），而排在后面的 mj 地址是 200。
+ * 旧逻辑只认 URL 形状、取到第一个就返回，导致常年拿到死地址。
+ * 现对 m3u8 候选先 GET 探活：200 且以 #EXTM3U 开头才算可用，
+ * 否则记下原因继续试下一源；非 m3u8 直链无法廉价探活，保持原样返回。 */
+async function lxProbeM3u8(url){
+ try{
+  var r=await CCTVHttp.get(url,{headers:{Accept:'application/vnd.apple.mpegurl, */*','User-Agent':LxUA,Referer:LxSite+'/'},timeout:15000});
+  var st=r.statusCode||r.status;
+  if(st!==200||typeof r.data!=='string'||!/^\s*#EXTM3U/.test(r.data))return false;
+  return true;
+ }catch(e){ return false; }
+}
 function lxNormTitle(s){return String(s||'').replace(/[\s　·•・:：\-—_()（）\[\]【】"'“”‘’!！?？.,，。/\\]+/g,'').toLowerCase();}
 async function lxProxySearch(title){
  var key=lxNormTitle(title);
@@ -186,7 +199,13 @@ async function resolveResource(params){
    var idx=media==='movie'?0:off;
    if(idx<0||idx>=eps.length)idx=0;
    var url=eps[idx];
-   if(url&&LxMediaRe.test(url))return {url:url};
+   if(url&&LxMediaRe.test(url)){
+    if(/\.m3u8(\?[^#]*)?$/i.test(url)&&!(await lxProbeM3u8(url))){
+     tried.push(cand.source+':地址探活失败（非 200 或非 m3u8 清单）');
+     continue;
+    }
+    return {url:url};
+   }
   }catch(e){tried.push(cand.source+':'+(e&&e.message||e));}
  }
  throw new Error('洛雪TV：该片在直链采集源无可播地址'+(tried.length?'（'+tried.join('；')+'）':'')+'，请换片或在原站播放。');

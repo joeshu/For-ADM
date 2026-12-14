@@ -4,6 +4,13 @@
 #   屡屡失败(TTFB 约 8 秒); 改走 urllib 直传(timeout 30 秒, 不受宿主 requests
 #   10 秒上限钳制), 认证改为懒加载(构造时不再联网), 去掉失效硬编码 token
 #   兜底(旧 token 会毒化全部重试), get_data 单轮轮询域名 + 有限重认证。
+# 2026-12-14 修复(超时复发): 本机出口 TTFB 进一步恶化到 5~14 秒/请求,
+#   5 个域名中 apinew/w32z7vtd/6a7nnf7 实测仍活(200), umygrx3/rmedphk
+#   40 秒无响应(出口侧无法区分真挂还是被拦, 保留在轮询表里);
+#   旧流程 signUp+refresh+业务=3 次串行往返必超 harness 30 秒/调用。
+#   实测 signUp 返回的 token 可直接调业务接口, 故去掉 refresh 一步;
+#   设备号取值从 1 万扩到 1 亿(仍 15 位、同一号段前缀), 撞号 403 重试
+#   从常态变为罕见, signUp 通常一次成功。
 import re
 import sys
 import json
@@ -97,8 +104,9 @@ t5lYKfpe8k83ZA==
 
         self.DEVICE_OLD_KEY = "aLFBMWpxBrIDAD1Si/KVvm41"
 
-        # 设备信息（随机生成）
-        self.deviceId = str(864150060000000 + random.randint(0, 9999))
+        # 设备信息（随机生成；设备号 15 位、号段前缀与原版一致，取值 1 亿个，
+        # 撞号 403 概率可忽略；旧版 1 万取值在慢出口下撞号重试一次就烧 6~8 秒）
+        self.deviceId = str(864150060000000 + random.randint(0, 99999999))
         self.deviceKey = ''.join(random.choices('0123456789ABCDEF', k=40))  # 20字节hex大写
         self.token = ""
         self.token_id = ""
@@ -132,13 +140,12 @@ t5lYKfpe8k83ZA==
 
     # ---------- 设备注册与认证 ----------
     def init_token(self):
-        """初始化token：注册设备 -> 刷新"""
+        """初始化token：注册设备即可(signUp 返回的 token 可直接调业务接口,
+        实测无需再 refresh; 旧流程多一次 6~8 秒往返, 慢出口下必超时)。"""
         print("===== 初始化设备认证 =====")
         try:
             if not self.registered:
                 self.sign_up()
-            # 刷新获取最终token
-            self.refresh_token()
         except Exception as e:
             print(f"初始化token失败: {e}")
             # 不再用硬编码旧 token 兜底(已失效, 会毒化后续重试): 留空待重认证
@@ -162,7 +169,7 @@ t5lYKfpe8k83ZA==
                 return
             if getattr(self, '_last_code', None) == 403 and '已经存在' in getattr(self, '_last_msg', '') and _try < 2:
                 print("设备号已存在, 换新设备号重注册...")
-                self.deviceId = str(864150060000000 + random.randint(0, 9999))
+                self.deviceId = str(864150060000000 + random.randint(0, 99999999))
                 self.deviceKey = ''.join(random.choices('0123456789ABCDEF', k=40))
                 self.header['deviceId'] = self.deviceId
                 params = {
@@ -212,7 +219,8 @@ t5lYKfpe8k83ZA==
 
     # ---------- 业务请求核心（修复加密与签名） ----------
     def ensure_token(self):
-        """确保token有效, 如未就绪则重新获取; 成功 True / 失败 False(不抛错)。"""
+        """确保token有效, 如未就绪则重新获取; 成功 True / 失败 False(不抛错)。
+        signUp/signIn 返回的 token 可直接用, 不再 refresh(省一次往返)。"""
         if self.token and self.token_id:
             return True
         try:
@@ -220,7 +228,6 @@ t5lYKfpe8k83ZA==
                 self.sign_in()
             else:
                 self.sign_up()
-            self.refresh_token()
         except Exception as e:
             print(f"ensure_token 失败: {e}")
             self.token = ''
@@ -441,6 +448,7 @@ t5lYKfpe8k83ZA==
     def categoryContent(self, tid, pg, filter, extend):
         videos = []
         try:
+            extend = extend or {}
             body = {
                 "area": extend.get('area', '0'),
                 "year": extend.get('year', '0'),

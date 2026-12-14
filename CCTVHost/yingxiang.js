@@ -13,9 +13,10 @@
  *  - 播放 POST /api/v2/vods/{vod}/play/ticket {vod_id,line_id,url_id,
  *    source_vod_id} 取 token，再 POST /api/v2/play/resolve {token} 取
  *    data.play_url（m3u8 直链）；只返直链，永不 parse=1。
+ *    （2026-12-14：POST 必须带 Origin 头，否则 code 20003 origin_denied。）
  *  - 旧站直链多为 403/404（CDN 地域封锁或过期路径），最终播放需 iPhone 实测。
  * 广告卡（/go/ad/）只出现在边栏/热搜，不进入任何列表。 */
-var Source={"id":"yingxiang","name":"映像星球","origin":"https://www.yxxq38.cc","version":"0.2.0"};
+var Source={"id":"yingxiang","name":"映像星球","origin":"https://www.yxxq38.cc","version":"0.2.1"};
 var CCTVHostMetadata={id:'joeshu.'+Source.id,title:Source.name,author:'joeshu',site:Source.origin,version:'0.2.0',requiredVersion:'0.0.1',description:'映像星球 v2 API：公开目录与详情，ticket+resolve 取直链 m3u8。',detailCacheDuration:0,
  modules:[
   {id:'home',title:'首页推荐',functionName:'loadHome',cacheDuration:60,params:[]},
@@ -66,7 +67,9 @@ async function siteGetJson(url){
   return d.data||{};
 }
 async function sitePostJson(url,body){
-  var r=await CCTVHttp.post(siteWithRt(url),JSON.stringify(body),{headers:{'User-Agent':UA,'Referer':Source.origin+'/','Content-Type':'application/json'},timeout:15000});
+  // 2026-12-14 实测：POST 必须带 Origin，否则 {"code":20003,"msg":"origin_denied"}；
+  // 只带 Referer 不够。GET 不受此限。
+  var r=await CCTVHttp.post(siteWithRt(url),JSON.stringify(body),{headers:{'User-Agent':UA,'Referer':Source.origin+'/','Origin':Source.origin,'Content-Type':'application/json'},timeout:15000});
   var d=r.data;
   if(typeof d==='string'){try{d=JSON.parse(d);}catch(_){throw Error(Source.name+'接口返回非 JSON');}}
   if(!d||typeof d!=='object'||d.code!==0)throw Error(Source.name+'接口返回异常');
