@@ -664,6 +664,18 @@
       "name": "[直播] 直播聚合（PY）",
       "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/live2vod.py",
       "type": "script"
+    },
+    {
+      "key": "joeshu.hawk.xiaolu",
+      "name": "[综合影视·4K] 小鹿（PY）",
+      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/xiaolu.py",
+      "type": "script"
+    },
+    {
+      "key": "joeshu.hawk.juzhi",
+      "name": "[综合影视·4K] 橘汁（PY）",
+      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/juzhi.py",
+      "type": "script"
     }
   ],
   "lives": []
