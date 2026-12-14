@@ -1,7 +1,7 @@
 {
   "name": "For-ADM CCTVHost 影视资源合集 · 分类视图",
   "base": "For-ADM.json",
-  "total": 109,
+  "total": 110,
   "groups": [
     {
       "group": "综合影视",
@@ -448,7 +448,7 @@
     {
       "group": "直播",
       "sub": "",
-      "count": 4,
+      "count": 5,
       "sites": [
         {
           "key": "joeshu.hawk.bililive",
@@ -461,6 +461,10 @@
         {
           "key": "joeshu.hawk.kafeizhibo",
           "name": "咖啡直播（PY）"
+        },
+        {
+          "key": "joeshu.hawk.live2vod",
+          "name": "直播聚合（PY）"
         },
         {
           "key": "joeshu.hawk.zhibo",

@@ -658,6 +658,12 @@
       "name": "[直播] 哔哩直播（PY）",
       "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/bililive.py",
       "type": "script"
+    },
+    {
+      "key": "joeshu.hawk.live2vod",
+      "name": "[直播] 直播聚合（PY）",
+      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/live2vod.py",
+      "type": "script"
     }
   ],
   "lives": []
