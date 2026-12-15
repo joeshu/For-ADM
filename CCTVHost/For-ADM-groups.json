@@ -1,12 +1,12 @@
 {
  "name": "For-ADM CCTVHost 影视资源合集 · 分类视图",
  "base": "For-ADM.json",
- "total": 127,
+ "total": 132,
  "groups": [
   {
    "group": "综合影视",
    "sub": "",
-   "count": 71,
+   "count": 74,
    "sites": [
     {
      "key": "joeshu.hawk.1234yingshi",
@@ -291,13 +291,25 @@
     {
      "key": "joeshu.jar.chuyi.saohuo",
      "name": "[综合影视] 骚火影视（JAR）"
+    },
+    {
+     "key": "joeshu.jar.chuyi.y5",
+     "name": "[综合影视] Y5影视（JAR）"
+    },
+    {
+     "key": "joeshu.jar.chuyi.kuaiyingpan",
+     "name": "[综合影视] 快映（JAR）"
+    },
+    {
+     "key": "joeshu.jar.chuyi.rejutv",
+     "name": "[综合影视] 热剧TV（JAR）"
     }
    ]
   },
   {
    "group": "动漫",
    "sub": "",
-   "count": 4,
+   "count": 5,
    "sites": [
     {
      "key": "joeshu.hawk.anich",
@@ -314,6 +326,10 @@
     {
      "key": "joeshu.hawk.jiong",
      "name": "囧次元（PY）"
+    },
+    {
+     "key": "joeshu.jar.chuyi.dongmanbashi",
+     "name": "[动漫] 动漫巴士（JAR）"
     }
    ]
   },
@@ -526,7 +542,7 @@
   {
    "group": "综合影视",
    "sub": "4K",
-   "count": 11,
+   "count": 12,
    "sites": [
     {
      "key": "joeshu.hawk.hetun",
@@ -571,6 +587,10 @@
     {
      "key": "joeshu.jar.chuyi.piandi",
      "name": "[综合影视·4K] 片帝4K（JAR）"
+    },
+    {
+     "key": "joeshu.jar.chuyi.fourkmp",
+     "name": "[综合影视·4K] 4KMP（JAR）"
     }
    ]
   }

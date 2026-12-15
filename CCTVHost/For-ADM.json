@@ -798,6 +798,46 @@
    "type": 3,
    "ext": "",
    "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar;md5;0af9a49351b087e671e6726f7e7f9fa4"
+  },
+  {
+   "key": "joeshu.jar.chuyi.fourkmp",
+   "name": "[综合影视·4K] 4KMP（JAR）",
+   "api": "csp_FourKMP",
+   "type": 3,
+   "ext": "",
+   "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar;md5;0af9a49351b087e671e6726f7e7f9fa4"
+  },
+  {
+   "key": "joeshu.jar.chuyi.y5",
+   "name": "[综合影视] Y5影视（JAR）",
+   "api": "csp_Y5",
+   "type": 3,
+   "ext": "",
+   "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar;md5;0af9a49351b087e671e6726f7e7f9fa4"
+  },
+  {
+   "key": "joeshu.jar.chuyi.dongmanbashi",
+   "name": "[动漫] 动漫巴士（JAR）",
+   "api": "csp_DongManBaShi",
+   "type": 3,
+   "ext": "",
+   "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar;md5;0af9a49351b087e671e6726f7e7f9fa4"
+  },
+  {
+   "key": "joeshu.jar.chuyi.kuaiyingpan",
+   "name": "[综合影视] 快映（JAR）",
+   "api": "csp_KuaiYingPan",
+   "type": 3,
+   "ext": "",
+   "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar;md5;0af9a49351b087e671e6726f7e7f9fa4"
+  },
+  {
+   "key": "joeshu.jar.chuyi.rejutv",
+   "name": "[综合影视] 热剧TV（JAR）",
+   "api": "csp_ReJuTV",
+   "type": 3,
+   "ext": "",
+   "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar;md5;0af9a49351b087e671e6726f7e7f9fa4"
   }
  ]
 }
