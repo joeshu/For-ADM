@@ -1,0 +1,399 @@
+{
+  "name": "初忆 12.14 · JAR 源（未在本机实测，需 App 内验证）",
+  "wallpaper": "",
+  "logo": "",
+  "sites": [
+    {
+      "key": "joeshu.chuyi.doubansearch",
+      "name": "[未实测] 豆瓣搜索（JAR）",
+      "type": 3,
+      "api": "csp_DoubanSearch",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.fourkmp",
+      "name": "[未实测] 4KMP（JAR）",
+      "type": 3,
+      "api": "csp_FourKMP",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.sikv4k",
+      "name": "[未实测] 4K影视（JAR）",
+      "type": 3,
+      "api": "csp_SiKv4K",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.mino",
+      "name": "[未实测] MiNO4K（JAR）",
+      "type": 3,
+      "api": "csp_MiNO",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.mofang4k",
+      "name": "[未实测] 魔方4K（JAR）",
+      "type": 3,
+      "api": "csp_Mofang4K",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.yidong4k",
+      "name": "[未实测] 移动4K（JAR）",
+      "type": 3,
+      "api": "csp_Yidong4K",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.banyue4k",
+      "name": "[未实测] 半月4K（JAR）",
+      "type": 3,
+      "api": "csp_BanYue4K",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.miaokan4k",
+      "name": "[未实测] 秒看4K（JAR）",
+      "type": 3,
+      "api": "csp_MiaoKan4K",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.huayi4k",
+      "name": "[未实测] 华谊4K（JAR）",
+      "type": 3,
+      "api": "csp_HuaYi4K",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.emby",
+      "name": "[未实测] Emby4K（JAR）",
+      "type": 3,
+      "api": "csp_Emby",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.yezi",
+      "name": "[未实测] 椰子4K（JAR）",
+      "type": 3,
+      "api": "csp_YeZi",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.pomo4k",
+      "name": "[未实测] Pomo4K（JAR）",
+      "type": 3,
+      "api": "csp_Pomo4K",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.muou4k",
+      "name": "[未实测] 木偶4K（JAR）",
+      "type": 3,
+      "api": "csp_MuOu4K",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.huajuanpan",
+      "name": "[未实测] 花卷（JAR）",
+      "type": 3,
+      "api": "csp_HuaJuanPan",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.kuaiyingpan",
+      "name": "[未实测] 快映（JAR）",
+      "type": 3,
+      "api": "csp_KuaiYingPan",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.wanoupan",
+      "name": "[未实测] 玩偶（JAR）",
+      "type": 3,
+      "api": "csp_WanOuPan",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.ougepan",
+      "name": "[未实测] 欧歌（JAR）",
+      "type": 3,
+      "api": "csp_OuGePan",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.muoupan",
+      "name": "[未实测] 木偶（JAR）",
+      "type": 3,
+      "api": "csp_MuOuPan",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.hubanpan",
+      "name": "[未实测] 虎斑（JAR）",
+      "type": 3,
+      "api": "csp_HuBanPan",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.kishuto",
+      "name": "[未实测] 4K聚合（JAR）",
+      "type": 3,
+      "api": "csp_Kishuto",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.cywupingtai",
+      "name": "[未实测] 官方聚合（JAR）",
+      "type": 3,
+      "api": "csp_CyWuPingTai",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.wangpanjuhe",
+      "name": "[未实测] 网盘聚合（JAR）",
+      "type": 3,
+      "api": "csp_WangPanJuHe",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.fengye",
+      "name": "[未实测] 枫叶影视（JAR）",
+      "type": 3,
+      "api": "csp_FengYe",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.bdys",
+      "name": "[未实测] BD影视（JAR）",
+      "type": 3,
+      "api": "csp_BDYS",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.qiyou",
+      "name": "[未实测] 奇优影视（JAR）",
+      "type": 3,
+      "api": "csp_Qiyou",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.damixingqiu",
+      "name": "[未实测] 大米星球（JAR）",
+      "type": 3,
+      "api": "csp_DaMiXingQiu",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.huasu",
+      "name": "[未实测] 华数（JAR）",
+      "type": 3,
+      "api": "csp_Huasu",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.freeok",
+      "name": "[未实测] FreeOK（JAR）",
+      "type": 3,
+      "api": "csp_FreeOK",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.xin6v",
+      "name": "[未实测] 新6V（JAR）",
+      "type": 3,
+      "api": "csp_Xin6v",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.jisuzhuiju",
+      "name": "[未实测] 极速追剧（JAR）",
+      "type": 3,
+      "api": "csp_JiSuZhuiJu",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.dushe",
+      "name": "[未实测] 毒舌电影（JAR）",
+      "type": 3,
+      "api": "csp_DuShe",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.kankanya",
+      "name": "[未实测] 看看鸭（JAR）",
+      "type": 3,
+      "api": "csp_KanKanYa",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.hellosht",
+      "name": "[未实测] K1影视（JAR）",
+      "type": 3,
+      "api": "csp_Hellosht",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.y5",
+      "name": "[未实测] Y5影视（JAR）",
+      "type": 3,
+      "api": "csp_Y5",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.hqdianbo",
+      "name": "[未实测] 高清点播（JAR）",
+      "type": 3,
+      "api": "csp_HQDianBo",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.kanjume",
+      "name": "[未实测] 看剧么（JAR）",
+      "type": 3,
+      "api": "csp_KanJuMe",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.nfgc",
+      "name": "[未实测] 奈飞工厂（JAR）",
+      "type": 3,
+      "api": "csp_Nfgc",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.qiwei",
+      "name": "[未实测] 七味（JAR）",
+      "type": 3,
+      "api": "csp_QiWei",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.reboapp",
+      "name": "[未实测] 热播APP（JAR）",
+      "type": 3,
+      "api": "csp_ReBoApp",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.jumiapp",
+      "name": "[未实测] 剧迷APP（JAR）",
+      "type": 3,
+      "api": "csp_JuMiApp",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.rejutv",
+      "name": "[未实测] 热剧TV（JAR）",
+      "type": 3,
+      "api": "csp_ReJuTV",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.saohuo",
+      "name": "[未实测] 骚火影视（JAR）",
+      "type": 3,
+      "api": "csp_SaoHuo",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.tegou",
+      "name": "[未实测] 特狗影视（JAR）",
+      "type": 3,
+      "api": "csp_Tegou",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.xiaoji",
+      "name": "[未实测] 小鸡看看（JAR）",
+      "type": 3,
+      "api": "csp_Xiaoji",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.xinshixun",
+      "name": "[未实测] 新视讯（JAR）",
+      "type": 3,
+      "api": "csp_XinShiXun",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.yutang",
+      "name": "[未实测] 鱼塘影视（JAR）",
+      "type": 3,
+      "api": "csp_Yutang",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.yunbo",
+      "name": "[未实测] 云播（JAR）",
+      "type": 3,
+      "api": "csp_YunBo",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.juquanquan",
+      "name": "[未实测] 剧圈圈（JAR）",
+      "type": 3,
+      "api": "csp_JuQuanQuan",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.yingshidaquan",
+      "name": "[未实测] 影视大全（JAR）",
+      "type": 3,
+      "api": "csp_YingShiDaQuan",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.tvbyunbo",
+      "name": "[未实测] TVB云播（JAR）",
+      "type": 3,
+      "api": "csp_TvbYunBo",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.agekkk",
+      "name": "[未实测] 4K动漫（JAR）",
+      "type": 3,
+      "api": "csp_AgeKKK",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.girigiri",
+      "name": "[未实测] GiriGiri爱动漫（JAR）",
+      "type": 3,
+      "api": "csp_Girigiri",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.mifun",
+      "name": "[未实测] MiFun动漫（JAR）",
+      "type": 3,
+      "api": "csp_MiFun",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.dongmanbashi",
+      "name": "[未实测] 动漫巴士（JAR）",
+      "type": 3,
+      "api": "csp_DongManBaShi",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.dmghg",
+      "name": "[未实测] 共和动漫（JAR）",
+      "type": 3,
+      "api": "csp_Dmghg",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    },
+    {
+      "key": "joeshu.chuyi.xifan",
+      "name": "[未实测] 稀饭动漫（JAR）",
+      "type": 3,
+      "api": "csp_Xifan",
+      "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar"
+    }
+  ]
+}
