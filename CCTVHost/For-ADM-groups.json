@@ -1,12 +1,12 @@
 {
   "name": "For-ADM CCTVHost 影视资源合集 · 分类视图",
   "base": "For-ADM.json",
-  "total": 112,
+  "total": 167,
   "groups": [
     {
       "group": "综合影视",
       "sub": "",
-      "count": 62,
+      "count": 90,
       "sites": [
         {
           "key": "joeshu.hawk.1234yingshi",
@@ -25,6 +25,10 @@
           "name": "八戒影视（PY）"
         },
         {
+          "key": "joeshu.chuyi.bdys",
+          "name": "BD影视（JAR）"
+        },
+        {
           "key": "joeshu.hawk.bocaiyuan",
           "name": "菠菜园（PY）"
         },
@@ -39,6 +43,10 @@
         {
           "key": "joeshu.hawk.damahou",
           "name": "大马猴（PY）"
+        },
+        {
+          "key": "joeshu.chuyi.damixingqiu",
+          "name": "大米星球（JAR）"
         },
         {
           "key": "joeshu.dyls",
@@ -77,12 +85,28 @@
           "name": "多瑙影院（PY）"
         },
         {
+          "key": "joeshu.chuyi.dushe",
+          "name": "毒舌电影（JAR）"
+        },
+        {
           "key": "joeshu.hawk.elaopingguo",
           "name": "E佬苹果（PY）"
         },
         {
           "key": "joeshu.hawk.feikuaitv",
           "name": "飞快TV（PY）"
+        },
+        {
+          "key": "joeshu.chuyi.fengye",
+          "name": "枫叶影视（JAR）"
+        },
+        {
+          "key": "joeshu.chuyi.freeok",
+          "name": "FreeOK（JAR）"
+        },
+        {
+          "key": "joeshu.chuyi.hqdianbo",
+          "name": "高清点播（JAR）"
         },
         {
           "key": "joeshu.hawk.guazi",
@@ -105,6 +129,10 @@
           "name": "好好看"
         },
         {
+          "key": "joeshu.chuyi.huasu",
+          "name": "华数（JAR）"
+        },
+        {
           "key": "joeshu.hawk.hudieyingyuanv3",
           "name": "蝴蝶影院 v3（PY）"
         },
@@ -125,8 +153,24 @@
           "name": "金牌影院（PY）"
         },
         {
+          "key": "joeshu.chuyi.jisuzhuiju",
+          "name": "极速追剧（JAR）"
+        },
+        {
+          "key": "joeshu.chuyi.jumiapp",
+          "name": "剧迷APP（JAR）"
+        },
+        {
           "key": "joeshu.hawk.junnian",
           "name": "君念影院（PY）"
+        },
+        {
+          "key": "joeshu.chuyi.juquanquan",
+          "name": "剧圈圈（JAR）"
+        },
+        {
+          "key": "joeshu.chuyi.hellosht",
+          "name": "K1影视（JAR）"
         },
         {
           "key": "joeshu.hawk.kaiduanyingshi",
@@ -147,6 +191,14 @@
         {
           "key": "joeshu.hawk.kanjuai",
           "name": "看剧AI（PY）"
+        },
+        {
+          "key": "joeshu.chuyi.kanjume",
+          "name": "看剧么（JAR）"
+        },
+        {
+          "key": "joeshu.chuyi.kankanya",
+          "name": "看看鸭（JAR）"
         },
         {
           "key": "joeshu.hawk.kanxiyingshi",
@@ -185,6 +237,10 @@
           "name": "魔法影视（PY）"
         },
         {
+          "key": "joeshu.chuyi.nfgc",
+          "name": "奈飞工厂（JAR）"
+        },
+        {
           "key": "joeshu.hawk.nishipin",
           "name": "泥视频（PY）"
         },
@@ -209,12 +265,40 @@
           "name": "青柠 TV"
         },
         {
+          "key": "joeshu.chuyi.qiwei",
+          "name": "七味（JAR）"
+        },
+        {
+          "key": "joeshu.chuyi.qiyou",
+          "name": "奇优影视（JAR）"
+        },
+        {
+          "key": "joeshu.chuyi.reboapp",
+          "name": "热播APP（JAR）"
+        },
+        {
+          "key": "joeshu.chuyi.rejutv",
+          "name": "热剧TV（JAR）"
+        },
+        {
+          "key": "joeshu.chuyi.saohuo",
+          "name": "骚火影视（JAR）"
+        },
+        {
           "key": "joeshu.hawk.shijueyingyuan",
           "name": "视觉影院（PY）"
         },
         {
           "key": "joeshu.souju",
           "name": "搜剧 AI"
+        },
+        {
+          "key": "joeshu.chuyi.tegou",
+          "name": "特狗影视（JAR）"
+        },
+        {
+          "key": "joeshu.chuyi.tvbyunbo",
+          "name": "TVB云播（JAR）"
         },
         {
           "key": "joeshu.ncat",
@@ -225,8 +309,24 @@
           "name": "咸鱼影视（PY）"
         },
         {
+          "key": "joeshu.chuyi.xiaoji",
+          "name": "小鸡看看（JAR）"
+        },
+        {
           "key": "joeshu.hawk.xiaopingguo",
           "name": "小苹果（PY）"
+        },
+        {
+          "key": "joeshu.chuyi.xin6v",
+          "name": "新6V（JAR）"
+        },
+        {
+          "key": "joeshu.chuyi.xinshixun",
+          "name": "新视讯（JAR）"
+        },
+        {
+          "key": "joeshu.chuyi.y5",
+          "name": "Y5影视（JAR）"
         },
         {
           "key": "joeshu.hawk.yangkuyun",
@@ -241,6 +341,10 @@
           "name": "央视（PY）"
         },
         {
+          "key": "joeshu.chuyi.yingshidaquan",
+          "name": "影视大全（JAR）"
+        },
+        {
           "key": "joeshu.yingxiang",
           "name": "映像星球"
         },
@@ -253,92 +357,74 @@
           "name": "一起刷（PY）"
         },
         {
+          "key": "joeshu.chuyi.yunbo",
+          "name": "云播（JAR）"
+        },
+        {
+          "key": "joeshu.chuyi.yutang",
+          "name": "鱼塘影视（JAR）"
+        },
+        {
           "key": "joeshu.hawk.zip0yingshi",
           "name": "ZIP0影视（PY）"
         }
       ]
     },
     {
-      "group": "综合影视",
-      "sub": "4K",
-      "count": 5,
+      "group": "动漫",
+      "sub": "",
+      "count": 10,
       "sites": [
         {
-          "key": "joeshu.hawk.hetun",
-          "name": "河豚（PY）"
+          "key": "joeshu.chuyi.agekkk",
+          "name": "4K动漫（JAR）"
         },
         {
-          "key": "joeshu.hawk.juzhi",
-          "name": "橘汁（PY）"
+          "key": "joeshu.hawk.anich",
+          "name": "AniCh（PY）"
         },
         {
-          "key": "joeshu.hawk.mino",
-          "name": "米诺（PY）"
+          "key": "joeshu.chuyi.dongmanbashi",
+          "name": "动漫巴士（JAR）"
         },
         {
-          "key": "joeshu.hawk.xiaolu",
-          "name": "小鹿（PY）"
+          "key": "joeshu.hawk.dmghg",
+          "name": "动漫共和国（PY）"
         },
         {
-          "key": "joeshu.hawk.yingtan4k",
-          "name": "影探4K（PY）"
-        }
-      ]
-    },
-    {
-      "group": "综合影视",
-      "sub": "APP原生",
-      "count": 5,
-      "sites": [
-        {
-          "key": "joeshu.hawk.dashixiong",
-          "name": "大师兄V7（PY）"
+          "key": "joeshu.chuyi.girigiri",
+          "name": "GiriGiri爱动漫（JAR）"
         },
         {
-          "key": "joeshu.hawk.guaziapp",
-          "name": "瓜子APP（PY）"
+          "key": "joeshu.chuyi.dmghg",
+          "name": "共和动漫（JAR）"
         },
         {
-          "key": "joeshu.hawk.jinpaiapphuashiyingyuan",
-          "name": "金牌APP-华视影院（PY）"
+          "key": "joeshu.jili",
+          "name": "吉里动漫"
         },
         {
-          "key": "joeshu.hawk.jinpaiapp",
-          "name": "金牌APP（PY）"
+          "key": "joeshu.hawk.jiong",
+          "name": "囧次元（PY）"
         },
         {
-          "key": "joeshu.hawk.taiqi",
-          "name": "太奇V7（PY）"
-        }
-      ]
-    },
-    {
-      "group": "综合影视",
-      "sub": "JAR",
-      "count": 2,
-      "sites": [
-        {
-          "key": "joeshu.jar.kexing",
-          "name": "客星┃App（JAR）"
+          "key": "joeshu.chuyi.mifun",
+          "name": "MiFun动漫（JAR）"
         },
         {
-          "key": "joeshu.jar.ningmeng",
-          "name": "💡柠檬｜影视（JAR）"
+          "key": "joeshu.chuyi.xifan",
+          "name": "稀饭动漫（JAR）"
         }
       ]
     },
     {
       "group": "短剧",
       "sub": "",
-      "count": 24,
+      "count": 22,
       "sites": [
         {
           "key": "joeshu.hawk.28duanju",
           "name": "28短剧（PY）"
-        },
-        {
-          "key": "joeshu.hawk.57duanju",
-          "name": "57短剧（PY）"
         },
         {
           "key": "joeshu.banri99",
@@ -375,10 +461,6 @@
         {
           "key": "joeshu.hawk.hemajuchang2",
           "name": "河马剧场2（PY）"
-        },
-        {
-          "key": "joeshu.hawk.hongguoheji",
-          "name": "红果短剧合集（PY）"
         },
         {
           "key": "joeshu.hawk.hongguo",
@@ -431,56 +513,6 @@
       ]
     },
     {
-      "group": "动漫",
-      "sub": "",
-      "count": 4,
-      "sites": [
-        {
-          "key": "joeshu.hawk.anich",
-          "name": "AniCh（PY）"
-        },
-        {
-          "key": "joeshu.hawk.dmghg",
-          "name": "动漫共和国（PY）"
-        },
-        {
-          "key": "joeshu.jili",
-          "name": "吉里动漫"
-        },
-        {
-          "key": "joeshu.hawk.jiong",
-          "name": "囧次元（PY）"
-        }
-      ]
-    },
-    {
-      "group": "直播",
-      "sub": "",
-      "count": 5,
-      "sites": [
-        {
-          "key": "joeshu.hawk.bililive",
-          "name": "哔哩直播（PY）"
-        },
-        {
-          "key": "joeshu.hawk.cam4zhibo",
-          "name": "Cam4直播（PY）"
-        },
-        {
-          "key": "joeshu.hawk.kafeizhibo",
-          "name": "咖啡直播（PY）"
-        },
-        {
-          "key": "joeshu.hawk.live2vod",
-          "name": "直播聚合（PY）"
-        },
-        {
-          "key": "joeshu.hawk.zhibo",
-          "name": "直播（PY）"
-        }
-      ]
-    },
-    {
       "group": "听书",
       "sub": "",
       "count": 2,
@@ -496,21 +528,216 @@
       ]
     },
     {
+      "group": "直播",
+      "sub": "",
+      "count": 7,
+      "sites": [
+        {
+          "key": "joeshu.hawk.bililive",
+          "name": "哔哩直播（PY）"
+        },
+        {
+          "key": "joeshu.hawk.cam4zhibo",
+          "name": "Cam4直播（PY）"
+        },
+        {
+          "key": "joeshu.chuyi.https://www.gitlink.org.cn/attachments/entries/getfile?downloadurl=https://www.gitlink.org.cn/api/cykj/cy/raw/kfty.py?ref=master",
+          "name": "咖啡体育（JAR）"
+        },
+        {
+          "key": "joeshu.hawk.kafeizhibo",
+          "name": "咖啡直播（PY）"
+        },
+        {
+          "key": "joeshu.chuyi.https://www.gitlink.org.cn/attachments/entries/getfile?downloadurl=https://www.gitlink.org.cn/api/cykj/cy/raw/cctv.py?ref=master",
+          "name": "央卫视频（JAR）"
+        },
+        {
+          "key": "joeshu.hawk.live2vod",
+          "name": "直播聚合（PY）"
+        },
+        {
+          "key": "joeshu.hawk.zhibo",
+          "name": "直播（PY）"
+        }
+      ]
+    },
+    {
+      "group": "综合影视",
+      "sub": "APP原生",
+      "count": 5,
+      "sites": [
+        {
+          "key": "joeshu.hawk.dashixiong",
+          "name": "大师兄V7（PY）"
+        },
+        {
+          "key": "joeshu.hawk.guaziapp",
+          "name": "瓜子APP（PY）"
+        },
+        {
+          "key": "joeshu.hawk.jinpaiapphuashiyingyuan",
+          "name": "金牌APP-华视影院（PY）"
+        },
+        {
+          "key": "joeshu.hawk.jinpaiapp",
+          "name": "金牌APP（PY）"
+        },
+        {
+          "key": "joeshu.hawk.taiqi",
+          "name": "太奇V7（PY）"
+        }
+      ]
+    },
+    {
       "group": "聚合",
       "sub": "",
-      "count": 3,
+      "count": 7,
       "sites": [
+        {
+          "key": "joeshu.chuyi.kishuto",
+          "name": "4K聚合（JAR）"
+        },
         {
           "key": "joeshu.douban-index",
           "name": "豆瓣片名索引（跨源搜索）"
+        },
+        {
+          "key": "joeshu.chuyi.doubansearch",
+          "name": "豆瓣搜索（JAR）"
+        },
+        {
+          "key": "joeshu.chuyi.cywupingtai",
+          "name": "官方聚合（JAR）"
         },
         {
           "key": "joeshu.hawk.tmdbduoxianyingshi",
           "name": "TMDB多线影视（PY）"
         },
         {
+          "key": "joeshu.chuyi.wangpanjuhe",
+          "name": "网盘聚合（JAR）"
+        },
+        {
           "key": "joeshu.hawk.youkutengxunmangguo",
           "name": "优酷·腾讯·芒果三擎聚合（PY）"
+        }
+      ]
+    },
+    {
+      "group": "综合影视",
+      "sub": "JAR",
+      "count": 2,
+      "sites": [
+        {
+          "key": "joeshu.jar.kexing",
+          "name": "客星┃App（JAR）"
+        },
+        {
+          "key": "joeshu.jar.ningmeng",
+          "name": "💡柠檬｜影视（JAR）"
+        }
+      ]
+    },
+    {
+      "group": "综合影视",
+      "sub": "4K",
+      "count": 15,
+      "sites": [
+        {
+          "key": "joeshu.chuyi.fourkmp",
+          "name": "4KMP（JAR）"
+        },
+        {
+          "key": "joeshu.chuyi.sikv4k",
+          "name": "4K影视（JAR）"
+        },
+        {
+          "key": "joeshu.chuyi.banyue4k",
+          "name": "半月4K（JAR）"
+        },
+        {
+          "key": "joeshu.chuyi.emby",
+          "name": "Emby4K（JAR）"
+        },
+        {
+          "key": "joeshu.hawk.hetun",
+          "name": "河豚（PY）"
+        },
+        {
+          "key": "joeshu.chuyi.huayi4k",
+          "name": "华谊4K（JAR）"
+        },
+        {
+          "key": "joeshu.hawk.juzhi",
+          "name": "橘汁（PY）"
+        },
+        {
+          "key": "joeshu.chuyi.miaokan4k",
+          "name": "秒看4K（JAR）"
+        },
+        {
+          "key": "joeshu.chuyi.mino",
+          "name": "MiNO4K（JAR）"
+        },
+        {
+          "key": "joeshu.hawk.mino",
+          "name": "米诺（PY）"
+        },
+        {
+          "key": "joeshu.chuyi.mofang4k",
+          "name": "魔方4K（JAR）"
+        },
+        {
+          "key": "joeshu.chuyi.pomo4k",
+          "name": "Pomo4K（JAR）"
+        },
+        {
+          "key": "joeshu.hawk.xiaolu",
+          "name": "小鹿（PY）"
+        },
+        {
+          "key": "joeshu.chuyi.yezi",
+          "name": "椰子4K（JAR）"
+        },
+        {
+          "key": "joeshu.chuyi.yidong4k",
+          "name": "移动4K（JAR）"
+        }
+      ]
+    },
+    {
+      "group": "网盘",
+      "sub": "",
+      "count": 7,
+      "sites": [
+        {
+          "key": "joeshu.chuyi.huajuanpan",
+          "name": "花卷（JAR）"
+        },
+        {
+          "key": "joeshu.chuyi.hubanpan",
+          "name": "虎斑（JAR）"
+        },
+        {
+          "key": "joeshu.chuyi.kuaiyingpan",
+          "name": "快映（JAR）"
+        },
+        {
+          "key": "joeshu.chuyi.muou4k",
+          "name": "木偶4K（JAR）"
+        },
+        {
+          "key": "joeshu.chuyi.muoupan",
+          "name": "木偶（JAR）"
+        },
+        {
+          "key": "joeshu.chuyi.ougepan",
+          "name": "欧歌（JAR）"
+        },
+        {
+          "key": "joeshu.chuyi.wanoupan",
+          "name": "玩偶（JAR）"
         }
       ]
     }
