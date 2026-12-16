@@ -838,6 +838,70 @@
    "type": 3,
    "ext": "",
    "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar;md5;0af9a49351b087e671e6726f7e7f9fa4"
+  },
+  {
+   "key": "joeshu.jar.chuyi.tiantang",
+   "name": "[综合影视·4K] 天堂4K（JAR）",
+   "api": "csp_Tiantang",
+   "type": 3,
+   "ext": "",
+   "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar;md5;0af9a49351b087e671e6726f7e7f9fa4"
+  },
+  {
+   "key": "joeshu.jar.chuyi.huayi4k",
+   "name": "[综合影视·4K] 华谊4K（JAR）",
+   "api": "csp_HuaYi4K",
+   "type": 3,
+   "ext": "",
+   "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar;md5;0af9a49351b087e671e6726f7e7f9fa4"
+  },
+  {
+   "key": "joeshu.jar.chuyi.xpg",
+   "name": "[综合影视] 小苹果（JAR）",
+   "api": "csp_Xpg",
+   "type": 3,
+   "ext": "",
+   "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar;md5;0af9a49351b087e671e6726f7e7f9fa4"
+  },
+  {
+   "key": "joeshu.jar.chuyi.dbku",
+   "name": "[综合影视] 独播库（JAR）",
+   "api": "csp_Dbku",
+   "type": 3,
+   "ext": "",
+   "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar;md5;0af9a49351b087e671e6726f7e7f9fa4"
+  },
+  {
+   "key": "joeshu.jar.chuyi.huasu",
+   "name": "[综合影视] 华数（JAR）",
+   "api": "csp_Huasu",
+   "type": 3,
+   "ext": "",
+   "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar;md5;0af9a49351b087e671e6726f7e7f9fa4"
+  },
+  {
+   "key": "joeshu.jar.chuyi.freeok",
+   "name": "[综合影视] FreeOK（JAR）",
+   "api": "csp_FreeOK",
+   "type": 3,
+   "ext": "",
+   "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar;md5;0af9a49351b087e671e6726f7e7f9fa4"
+  },
+  {
+   "key": "joeshu.jar.chuyi.kankanya",
+   "name": "[综合影视] 看看鸭（JAR）",
+   "api": "csp_KanKanYa",
+   "type": 3,
+   "ext": "",
+   "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar;md5;0af9a49351b087e671e6726f7e7f9fa4"
+  },
+  {
+   "key": "joeshu.jar.chuyi.moviehunter",
+   "name": "[综合影视] 电影猎手（JAR）",
+   "api": "csp_MovieHunter",
+   "type": 3,
+   "ext": "",
+   "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar;md5;0af9a49351b087e671e6726f7e7f9fa4"
   }
  ]
 }

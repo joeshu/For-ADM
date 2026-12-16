@@ -1,12 +1,12 @@
 {
  "name": "For-ADM CCTVHost 影视资源合集 · 分类视图",
  "base": "For-ADM.json",
- "total": 132,
+ "total": 140,
  "groups": [
   {
    "group": "综合影视",
    "sub": "",
-   "count": 74,
+   "count": 80,
    "sites": [
     {
      "key": "joeshu.hawk.1234yingshi",
@@ -303,6 +303,30 @@
     {
      "key": "joeshu.jar.chuyi.rejutv",
      "name": "[综合影视] 热剧TV（JAR）"
+    },
+    {
+     "key": "joeshu.jar.chuyi.xpg",
+     "name": "[综合影视] 小苹果（JAR）"
+    },
+    {
+     "key": "joeshu.jar.chuyi.dbku",
+     "name": "[综合影视] 独播库（JAR）"
+    },
+    {
+     "key": "joeshu.jar.chuyi.huasu",
+     "name": "[综合影视] 华数（JAR）"
+    },
+    {
+     "key": "joeshu.jar.chuyi.freeok",
+     "name": "[综合影视] FreeOK（JAR）"
+    },
+    {
+     "key": "joeshu.jar.chuyi.kankanya",
+     "name": "[综合影视] 看看鸭（JAR）"
+    },
+    {
+     "key": "joeshu.jar.chuyi.moviehunter",
+     "name": "[综合影视] 电影猎手（JAR）"
     }
    ]
   },
@@ -542,7 +566,7 @@
   {
    "group": "综合影视",
    "sub": "4K",
-   "count": 12,
+   "count": 14,
    "sites": [
     {
      "key": "joeshu.hawk.hetun",
@@ -591,6 +615,14 @@
     {
      "key": "joeshu.jar.chuyi.fourkmp",
      "name": "[综合影视·4K] 4KMP（JAR）"
+    },
+    {
+     "key": "joeshu.jar.chuyi.tiantang",
+     "name": "[综合影视·4K] 天堂4K（JAR）"
+    },
+    {
+     "key": "joeshu.jar.chuyi.huayi4k",
+     "name": "[综合影视·4K] 华谊4K（JAR）"
     }
    ]
   }
