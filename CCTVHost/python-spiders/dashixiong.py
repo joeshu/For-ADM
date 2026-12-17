@@ -18,6 +18,7 @@ import html
 import json
 import re
 import time
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -754,15 +755,31 @@ class Spider(BaseSpider):
         if not isinstance(pid,str) or not pid.startswith(_PLAY_PREFIX):
             if not _direct_url(pid): raise ValueError('播放地址无效')
             return {'parse':0,'playUrl':'','url':pid,'header':{'User-Agent':'Dart/3.13 (dart:io)'}}
-        meta = _unpack_play(pid)
-        cache = self.__dict__.setdefault('_play_cache',{})
         key = hashlib.sha256(pid.encode()).hexdigest()
-        saved = cache.get(key)
-        if saved and time.monotonic()-saved[0]<60: return dict(saved[1],header=dict(saved[1]['header']))
-        result = self._resolve_play(meta)
-        if len(cache)>=128: cache.clear()
-        cache[key] = (time.monotonic(),dict(result,header=dict(result['header'])))
-        return result
+        guard = self.__dict__.setdefault('_play_guard', threading.Lock())
+        with guard:
+            cache = self.__dict__.setdefault('_play_cache', {})
+            flights = self.__dict__.setdefault('_play_flights', {})
+            flight = flights.setdefault(key, [threading.Lock(), 0])
+            flight[1] += 1
+        try:
+            with flight[0]:
+                with guard:
+                    saved = cache.get(key)
+                if saved and time.monotonic() - saved[0] < 60:
+                    return dict(saved[1], header=dict(saved[1]['header']))
+                result = self._resolve_play(_unpack_play(pid))
+                with guard:
+                    cache.pop(key, None)
+                    if len(cache) >= 128:
+                        cache.pop(next(iter(cache)))
+                    cache[key] = (time.monotonic(), dict(result, header=dict(result['header'])))
+                return result
+        finally:
+            with guard:
+                flight[1] -= 1
+                if not flight[1]:
+                    flights.pop(key, None)
     def isVideoFormat(self,url): return isinstance(url,str) and (url.startswith(_PLAY_PREFIX) or _direct_url(url))
     def manualVideoCheck(self): return False
     def localProxy(self,param): return None

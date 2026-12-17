@@ -4,25 +4,25 @@
   {
    "key": "joeshu.kkapp",
    "name": "[综合影视] 可可影视",
-   "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/kkapp.js?v=7",
+   "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/kkapp.js?v=8",
    "type": "script"
   },
   {
    "key": "joeshu.ncat",
    "name": "[综合影视] 网飞猫",
-   "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/ncat.js?v=5",
+   "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/ncat.js?v=6",
    "type": "script"
   },
   {
    "key": "joeshu.happ",
    "name": "[综合影视] 好好看",
-   "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/happ.js?v=5",
+   "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/happ.js?v=6",
    "type": "script"
   },
   {
    "key": "joeshu.yqk",
    "name": "[综合影视] 一起看",
-   "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/yqk.js?v=3",
+   "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/yqk.js?v=4",
    "type": "script"
   },
   {
@@ -364,7 +364,7 @@
   {
    "key": "joeshu.hawk.dashixiong",
    "name": "[综合影视·APP原生] 大师兄V7（PY）",
-   "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/dashixiong.py",
+   "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/dashixiong.py?v=2",
    "type": "script"
   },
   {

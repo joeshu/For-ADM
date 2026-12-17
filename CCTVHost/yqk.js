@@ -153,7 +153,7 @@ async function makeBody(params) {
 }
 function origin(url) { if (!/^https:\/\/[a-z0-9.-]+(?::\d+)?\/?$/i.test(url)) throw new Error("接口地址必须为 HTTPS 域名"); return url.replace(/\/$/,""); }
 function yqkRequestTimeout(budget,fallback) {
-  return budget?Math.max(1,Math.min(20000,budget.deadline-Date.now())):fallback;
+  return budget?Math.max(1,Math.min(fallback,20000,budget.deadline-Date.now())):fallback;
 }
 async function apiBases(force,budget) {
   if(budget)return discoverBases(force,budget);
@@ -508,11 +508,14 @@ async function yqkProbeHls(url,headers,budget,preference,info){var reads=0,seen=
   async function read(url,depth,keepMaster){
     yqkBudgetCheck(budget);
     if(depth>=3||reads>=5||seen[url])throw new Error("播放清单检查达到上限");seen[url]=true;reads++;
-    var r;try{r=await CCTVHttp.get(url,{timeout:yqkRequestTimeout(budget,15000),headers:headers});}catch(error){if(/^(?:ETIMEDOUT|ESOCKETTIMEDOUT|ECONNABORTED|TIMEOUT)$/.test(error.code||'')||error.name==='TimeoutError')error.lineFailureReason='timeout';throw error;}
+    var manifests=budget?(budget.manifests||(budget.manifests=Object.create(null))):Object.create(null);
+    var cacheKey=JSON.stringify([url,headers]),r=manifests[cacheKey];
+    try{if(!r)r=await CCTVHttp.get(url,{timeout:yqkRequestTimeout(budget,5000),headers:headers});}catch(error){if(/^(?:ETIMEDOUT|ESOCKETTIMEDOUT|ECONNABORTED|TIMEOUT)$/.test(error.code||'')||error.name==='TimeoutError')error.lineFailureReason='timeout';throw error;}
     var status=Number(r.statusCode||r.status);
     if(status===429){var limited=new Error("播放线路请求过于频繁，请稍后重试");limited.code="RATE_LIMIT";throw limited;}
     yqkBudgetCheck(budget);
     if(status!==200||typeof r.data!=="string"||r.data.length>1024*1024||!/^\s*#EXTM3U/.test(r.data)){var invalid=new Error("播放清单不可用");if(status===403||status===404)invalid.lineFailureReason='http'+status;throw invalid;}
+    if(Object.keys(manifests).length<5)manifests[cacheKey]=r;
     var lines=r.data.split(/\r?\n/).map(function(l){return l.trim();});
     if(!/#EXT-X-STREAM-INF:/.test(r.data)){
       if(!/#EXTINF:/.test(r.data)||!lines.some(function(l){return l&&l.charAt(0)!=="#";}))throw new Error("播放清单为空");

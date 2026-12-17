@@ -53,10 +53,17 @@ async function sitePrepareImageDomains(value){
   var flight=(async function(){
    var group=siteArray(siteConfig.groups).find(function(row){return String(row.id)===groupID;}),mirrors=siteArray(group&&group.url).map(function(row){return siteSafeURL(String(row&&row.domain||''));}).filter(Boolean).slice(0,9),selected='';
    for(var offset=0;offset<mirrors.length&&!selected;offset+=3){
-    var probes=await Promise.all(mirrors.slice(offset,offset+3).map(async function(mirror){
-     try{var base=mirror;while(base.charAt(base.length-1)==='/')base=base.slice(0,-1);var result=await Widget.http.get(base+samples[groupID],{buffer:1,timeout:3000,headers:{Referer:Source.origin+'/',Accept:'image/*'}}),status=Number(result.statusCode||result.status||0),headers=result.headers||{},contentType=siteHeaderValue(headers,'content-type').toLowerCase();return status>=200&&status<300&&contentType.indexOf('image/')===0&&siteHeaderValue(headers,'encrypted')!=='1'?mirror:'';}catch(_){return '';}
-    }));
-    selected=probes.find(function(mirror){return !!mirror;})||'';
+    var batch=mirrors.slice(offset,offset+3);
+    selected=await new Promise(function(resolve){
+     var pending=batch.length;
+     batch.forEach(async function(mirror){
+      var candidate=await (async function(){
+     try{var base=mirror;while(base.charAt(base.length-1)==='/')base=base.slice(0,-1);var result=await Widget.http.get(base+samples[groupID],{buffer:1,timeout:1500,headers:{Referer:Source.origin+'/',Accept:'image/*'}}),status=Number(result.statusCode||result.status||0),headers=result.headers||{},contentType=siteHeaderValue(headers,'content-type').toLowerCase();return status>=200&&status<300&&contentType.indexOf('image/')===0&&siteHeaderValue(headers,'encrypted')!=='1'?mirror:'';}catch(_){return '';}
+      })();
+      if(candidate)resolve(candidate);
+      if(--pending===0)resolve('');
+     });
+    });
    }
    siteImageDomains[groupID]={domain:selected,time:Date.now()};
   })();
@@ -120,20 +127,54 @@ var adapter=new SiteAdapter();
 async function loadHome(){var data=await adapter.home();await sitePrepareImageDomains(data);return siteCards(data);}
 async function loadCatalog(p){p=p||{};var d=await adapter.category(p);await sitePrepareImageDomains(d);return siteCards(d);}
 async function search(p){p=p||{};var data=await adapter.search(p);await sitePrepareImageDomains(data);return siteCards(data);}
+var siteDetailFlights=Object.create(null);
+async function siteEpisodeData(id){
+ var cached=siteDetails[id];
+ if(cached&&Date.now()-cached.time<60000)return cached;
+ if(siteDetailFlights[id])return siteDetailFlights[id];
+ var flight=(async function(){
+  var d=await adapter.detail(id);
+  var lines=siteArray(d.playSources||d.playerList||d.lines).filter(function(x){return x&&x.needLogin!==true&&x.canPlay!==false;});
+  if(!lines.length)throw Error('原站未提供访客可用线路');
+  var normalized=[],failure=null;
+  for(var i=0;i<lines.length;i++){
+   var line=lines[i],list=siteArray(line.list||line.epList||line.episodes).map(function(ep){return {id:String(siteGet(ep,['id','episodeId','epId','vodEpId','episodeVodId'])||''),title:siteText(siteGet(ep,['title','name','epName','episodeName'])||'选集'),raw:ep};}).filter(function(ep){return siteIdOK(ep.id);});
+   if(!list.length){
+    try{list=await adapter.episodes(id,line);}catch(error){failure=error;continue;}
+   }
+   if(!list.length)continue;
+   var byID=Object.create(null),byTitle=Object.create(null);
+   list.forEach(function(item){
+    if(!byID[item.id])byID[item.id]=item;
+    if(item.title&&item.title!=='选集'&&!byTitle[item.title])byTitle[item.title]=item;
+   });
+   normalized.push({line:line,list:list,byID:byID,byTitle:byTitle});
+  }
+  if(!normalized.length)throw failure||Error('原站没有返回可选分集');
+  var result={detail:d,lines:normalized,time:Date.now()};
+  if(!failure){
+   var keys=Object.keys(siteDetails);
+   if(keys.length>=24&&!siteDetails[id])delete siteDetails[keys.reduce(function(a,b){return siteDetails[a].time<siteDetails[b].time?a:b;})];
+   siteDetails[id]=result;
+  }
+  return result;
+ })();
+ siteDetailFlights[id]=flight;
+ try{return await flight;}finally{delete siteDetailFlights[id];}
+}
 async function loadDetail(link){
  link=typeof link==='string'?link:String(link&&link.link||'');var isEp=link.indexOf('/episode?')>=0||link.indexOf('/episode&')>=0,id=siteQueryValue(link,'vodId')||siteQueryValue(link,'id');if(!siteIdOK(id))throw Error('影片链接不属于'+Source.name);
- var d=siteDetails[id]||await adapter.detail(id);await sitePrepareImageDomains(d);var lines=siteArray(d.playSources||d.playerList||d.lines).filter(function(x){return x&&x.needLogin!==true;});if(!lines.length)throw Error('原站未提供访客可用线路');
- var normalized=[];for(var i=0;i<lines.length;i++){var line=lines[i],list=siteArray(line.list||line.epList||line.episodes).map(function(ep){return {id:String(siteGet(ep,['id','episodeId','epId','vodEpId','episodeVodId'])||''),title:siteText(siteGet(ep,['title','name','epName','episodeName'])||'选集'),raw:ep};}).filter(function(ep){return siteIdOK(ep.id);});if(!list.length)list=await adapter.episodes(id,line);normalized.push({line:line,list:list});}
- siteDetails[id]={detail:d,lines:normalized};var firstLine=normalized.find(function(x){return x.list.length;});if(!firstLine)throw Error('原站没有返回可选分集');
+ var data=await siteEpisodeData(id),d=data.detail,normalized=data.lines,firstLine=normalized[0];
+ await sitePrepareImageDomains(d);
  var requested=isEp?siteQueryValue(link,'episodeId'):'';if(requested){var match=normalized.find(function(x){return x.list.some(function(ep){return ep.id===requested;});});if(match)firstLine=match;}
  var card=siteCard({id:id,title:d.title||d.vodName||d.name,imageURL:d.imageURL||d.coverImg,imagePath:d.imagePath,imageGroup:d.imageGroup,channelId:d.channelId,summary:d.summary||d.intro,bottomLabel:d.bottomLabel||d.updateRemark});if(!card)throw Error('影片详情缺少标题或标识');
- card.description=siteText(d.summary||d.intro||d.description||'');card.releaseDate=String(d.year||'');card.episodeItems=firstLine.list.map(function(ep){var epLink=siteLink('episode',{vodId:id,siteId:firstLine.line.siteId,episodeId:ep.id});var children=normalized.map(function(other){var found=other.list.find(function(x){return x.id===ep.id||x.title===ep.title;});if(!found)return null;return {id:siteLink('episode',{vodId:id,siteId:other.line.siteId,episodeId:found.id}),type:'url',link:siteLink('episode',{vodId:id,siteId:other.line.siteId,episodeId:found.id}),title:String(other.line.name||other.line.siteId)+' · '+found.title};}).filter(Boolean);return {id:epLink,type:'url',link:epLink,title:ep.title,coverUrl:card.coverUrl,childItems:children};});return card;
+ card.description=siteText(d.summary||d.intro||d.description||'');card.releaseDate=String(d.year||'');card.episodeItems=firstLine.list.map(function(ep){var epLink=siteLink('episode',{vodId:id,siteId:firstLine.line.siteId,episodeId:ep.id});var children=normalized.map(function(other){var found=other.byID[ep.id]||other.byTitle[ep.title];if(!found)return null;return {id:siteLink('episode',{vodId:id,siteId:other.line.siteId,episodeId:found.id}),type:'url',link:siteLink('episode',{vodId:id,siteId:other.line.siteId,episodeId:found.id}),title:String(other.line.name||other.line.siteId)+' · '+found.title};}).filter(Boolean);return {id:epLink,type:'url',link:epLink,title:ep.title,coverUrl:card.coverUrl,childItems:children};});return card;
 }
 async function loadResource(p){
  p=typeof p==='string'?{link:p}:p||{};var link=String(p.link||p.id||''),vodId=siteQueryValue(link,'vodId'),siteId=siteQueryValue(link,'siteId'),episodeId=siteQueryValue(link,'episodeId');if(!siteIdOK(vodId)||!siteIdOK(episodeId)||!siteId)throw Error('请选择'+Source.name+'中的影片分集');
- var data=siteDetails[vodId]||await adapter.detail(vodId),rawLines=siteArray(data.detail?data.detail.playSources||data.detail.playerList:data.playSources||data.playerList),lines=data.lines||[];if(!lines.length){for(var i=0;i<rawLines.length;i++){var one=rawLines[i];if(one.needLogin===true||one.canPlay===false)continue;var eps=siteArray(one.list||one.epList||one.episodes).map(function(ep){return {id:String(siteGet(ep,['id','episodeId','epId','vodEpId','episodeVodId'])||''),title:siteText(siteGet(ep,['title','name','epName','episodeName'])||'选集'),raw:ep};}).filter(function(ep){return siteIdOK(ep.id);});if(!eps.length)eps=await adapter.episodes(vodId,one);lines.push({line:one,list:eps});}siteDetails[vodId]={detail:data.detail||data,lines:lines};}
- var chosen=lines.find(function(x){return String((x.line||x).siteId)===siteId;});if(!chosen)throw Error('所选线路不属于此影片');var ep=chosen.list.find(function(x){return String(x.id)===episodeId;});if(!ep)throw Error('所选分集不属于此影片线路');
- var candidates=[chosen];lines.forEach(function(x){if(x===chosen)return;var other=x.list.find(function(y){return y.title===ep.title;});if(other)candidates.push({line:x.line||x,list:[other]});});var errors=[];
+ var data=await siteEpisodeData(vodId),lines=data.lines;
+ var chosen=lines.find(function(x){return String((x.line||x).siteId)===siteId;});if(!chosen)throw Error('所选线路不属于此影片');var ep=chosen.byID[episodeId];if(!ep)throw Error('所选分集不属于此影片线路');
+ var candidates=[chosen];lines.forEach(function(x){if(x===chosen)return;var other=x.byID[ep.id]||x.byTitle[ep.title];if(other)candidates.push({line:x.line||x,list:[other]});});var errors=[];
  for(var c=0;c<Math.min(3,candidates.length);c++){var item=candidates[c],line=item.line||item,selected=item===chosen?ep:item.list[0];if(line.needLogin===true||line.canPlay===false)continue;try{var result=await adapter.play(vodId,line,selected),rows=Array.isArray(result)?result:siteArray(result&& (result.playUrls||result.urls));if(!rows.length){var url=siteSafeURL(siteGet(result,['url','playUrl','play_url']));if(url)rows=[{url:url,name:line.name||'原站线路',headers:result.headers||result.header||{}}];}
    var out=rows.map(function(row){var url=siteSafeURL(row.url||row.playUrl);if(!url)return null;var headers=siteHeaders(row.customHeaders||row.headers||row.header);if(row.referrerPolicy!=='no-referrer'&&!headers.Referer&&!headers.referer)headers.Referer=Source.origin+'/';return {name:String(row.name||line.name||'原站线路'),url:url,playerType:'app',customHeaders:headers};}).filter(Boolean);if(out.length)return out;
    throw Error(result&&result.message||'原站没有返回可播放的HTTPS地址');
