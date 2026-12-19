@@ -230,12 +230,6 @@
    "type": "script"
   },
   {
-   "key": "joeshu.hawk.cam4zhibo",
-   "name": "[直播] Cam4直播（PY）",
-   "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/cam4zhibo.py",
-   "type": "script"
-  },
-  {
    "key": "joeshu.hawk.cat3movie",
    "name": "[综合影视] cat3movie（PY）",
    "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/cat3movie.py",
@@ -275,12 +269,6 @@
    "key": "joeshu.hawk.duboku",
    "name": "[综合影视] 独播库（PY）",
    "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/duboku.py",
-   "type": "script"
-  },
-  {
-   "key": "joeshu.hawk.duonaoyingyuan",
-   "name": "[综合影视] 多瑙影院（PY）",
-   "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/duonaoyingyuan.py",
    "type": "script"
   },
   {
@@ -440,12 +428,6 @@
    "type": "script"
   },
   {
-   "key": "joeshu.hawk.nishipin",
-   "name": "[综合影视] 泥视频（PY）",
-   "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/nishipin.py",
-   "type": "script"
-  },
-  {
    "key": "joeshu.hawk.niuniuduanju",
    "name": "[短剧] 牛牛短剧（PY）",
    "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/niuniuduanju.py",
@@ -573,18 +555,6 @@
    "key": "joeshu.hawk.juping",
    "name": "[短剧] 剧评（PY）",
    "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/juping.py",
-   "type": "script"
-  },
-  {
-   "key": "joeshu.hawk.duoduo2",
-   "name": "[综合影视] 多多影视2（PY）",
-   "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/duoduo2.py",
-   "type": "script"
-  },
-  {
-   "key": "joeshu.hawk.guoduo",
-   "name": "[短剧] 果多短剧（PY）",
-   "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/guoduo.py",
    "type": "script"
   },
   {
