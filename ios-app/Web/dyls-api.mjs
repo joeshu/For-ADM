@@ -66,7 +66,7 @@ export class DylsClient extends SiteClient {
   catch(error){if(signal?.aborted)throw new DOMException('请求取消','AbortError');if(error?.name==='AbortError')throw Error('电影猎手请求超时，请重试');throw error;}
   finally{clearTimeout(timer);signal?.removeEventListener('abort',forward);}
  }
- async api(path,params={},signal){
+ async api(path,params={},signal,scope=''){
   abort(signal);const started=Date.now();let response;
   try{response=await this.request(this.buildRequest(this.site.origin,path,params),signal);abort(signal);}catch(error){if(error.name!=='AbortError'){const ms=Date.now()-started;this.recordHealth(this.site.origin,'cache',ms,false);this.recordHealth(this.site.origin,'logic',ms,false);}throw error;}
   let data;
@@ -74,14 +74,14 @@ export class DylsClient extends SiteClient {
    if(response.status>=200&&response.status<300)throw error;
    const ms=Date.now()-started;this.recordHealth(this.site.origin,'cache',ms,false);this.recordHealth(this.site.origin,'logic',ms,false);
    const message='电影猎手请求失败（HTTP '+response.status+'）';
-   if([401,403].includes(response.status))throw new ServiceError(message,response.status);
+   if([401,403].includes(response.status))throw new ServiceError(message,response.status,scope);
    const failure=new Error(message);failure.status=response.status;throw failure;
   }
   const errorCode=Number(data?.errorCode||0);
   const ms=Date.now()-started,ok=response.status>=200&&response.status<300&&!errorCode;this.recordHealth(this.site.origin,'cache',ms,ok);this.recordHealth(this.site.origin,'logic',ms,ok);
   if(response.status<200||response.status>=300||errorCode){
    const message=data?.msg||data?.message||'电影猎手请求失败（HTTP '+response.status+'）';
-   if([401,403].includes(response.status)||/登录|登陆|授权|会员|付费|权限/.test(message))throw new ServiceError(message,errorCode||response.status);
+   if([401,403].includes(response.status)||/登录|登陆|授权|会员|付费|权限/.test(message))throw new ServiceError(message,errorCode||response.status,scope);
    const error=new Error(message);error.status=response.status;error.code=errorCode;throw error;
   }
   if(!data||typeof data!=='object'||!('data'in data))throw Error('电影猎手响应缺少数据字段');
@@ -143,7 +143,7 @@ export class DylsClient extends SiteClient {
   this.details.set(String(id),result);while(this.details.size>12)this.details.delete(this.details.keys().next().value);return result;
  }
  async episodes(id,line,signal){
-  const rows=await this.api('/movie_addr/list',{from_code:String(line.siteId),movie_id:String(id)},signal);
+  const rows=await this.api('/movie_addr/list',{from_code:String(line.siteId),movie_id:String(id)},signal,'line');
   if(!Array.isArray(rows))throw Error('电影猎手选集结构已变化');
   const list=rows.map(ep=>this.normalizeEpisode(ep));line.list=list;return list;
  }
@@ -152,7 +152,7 @@ export class DylsClient extends SiteClient {
   const list=await this.episodes(vodId,line,signal),episode=list.find(e=>String(e.id)===String(episodeId));if(!episode)throw Error('该线路没有对应选集');
   const raw=episode.sourceEpisode,source=line.sourceLine||{};let url=raw.parseUrl||raw.play_url;
   if(needsDylsParsing(raw,source)){
-   const parsed=await this.api('/movie_addr/parse_url',{type:'play',episode_id:raw.episode_id,from_code:raw.from_code||String(siteId),play_url:raw.play_url,refresh:1},signal);url=parsed?.play_url||parsed?.data?.play_url;
+   const parsed=await this.api('/movie_addr/parse_url',{type:'play',episode_id:raw.episode_id,from_code:raw.from_code||String(siteId),play_url:raw.play_url,refresh:1},signal,'line');url=parsed?.play_url||parsed?.data?.play_url;
   }
   const safe=https(url);if(!safe)throw Error('这条线路未返回可用的 HTTPS 播放地址');
   const headers=mediaHeaders(source);if(!Object.keys(headers).some(k=>k.toLowerCase()==='user-agent'))headers['User-Agent']='Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1';

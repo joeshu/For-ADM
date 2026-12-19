@@ -74,11 +74,11 @@ export class KanjuClient extends SiteClient {
    try{
     const headers=this.requestHeaders(origin,method,path),response=await this.network({url:origin+path,method,headers,...body===undefined?{}:{body:JSON.stringify(body)}},signal),status=Number(response.status);
     if(status===429){this.cooldownUntil=Date.now()+30000;throw new ServiceError('看剧AI请求过于频繁，请稍后重试',429);}
-    if([401,403].includes(status))throw new ServiceError(status===401?'看剧AI签名校验失败，请更新 App':'看剧AI暂未开放此资源',status);
+    if([401,403].includes(status))throw new ServiceError(status===401?'看剧AI签名校验失败，请更新 App':'看剧AI暂未开放此资源',status,status===401?'account':'line');
     if(status>=500){this.badOrigins.set(origin,Date.now()+60000);last=Error('看剧AI线路暂时不可用（HTTP '+status+'）');continue;}
     const data=decode(response);
     if(status<200||status>=300){const error=Error('看剧AI请求失败（HTTP '+status+'）');error.status=status;throw error;}
-    if(data?.error||data?.success===false){const statusCode=Number(data?.error?.status||data?.status||0),message=String(data?.error?.message||data?.message||'看剧AI暂时无法提供此内容');if(statusCode===429){this.cooldownUntil=Date.now()+30000;throw new ServiceError('看剧AI请求过于频繁，请稍后重试',429);}throw new ServiceError(message,statusCode||400);}
+    if(data?.error||data?.success===false){const statusCode=Number(data?.error?.status||data?.status||0),message=String(data?.error?.message||data?.message||'看剧AI暂时无法提供此内容');if(statusCode===429){this.cooldownUntil=Date.now()+30000;throw new ServiceError('看剧AI请求过于频繁，请稍后重试',429);}throw new ServiceError(message,statusCode||400,statusCode===401?'account':statusCode===403?'line':'');}
     if(!data||typeof data!=='object'||Array.isArray(data))throw Error('看剧AI响应结构已变化');
     const ms=Date.now()-started;this.preferredOrigin=origin;this.preferred.cache=origin;this.preferred.logic=origin;this.badOrigins.delete(origin);this.recordHealth(origin,'cache',ms,true);this.recordHealth(origin,'logic',ms,true);return data;
    }catch(error){

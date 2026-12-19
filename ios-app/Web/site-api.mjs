@@ -1,4 +1,7 @@
-export class ServiceError extends Error {constructor(message,code){super(message);this.code=code;}}
+// authorizationScope 标记权限类失败的层级：'account'=账号/凭据级（终止整轮
+// 自动恢复），'line'=线路或票据级（只跳过该线，继续试其他线路），''=由
+// 上层按错误文案回退判断。用于替代 recoverPlayback 里纯文本正则的误判。
+export class ServiceError extends Error {constructor(message,code,scope){super(message);this.code=code;this.authorizationScope=scope||'';}}
 export const canonicalQuery = params => Object.keys(params).sort().map(key=>key+'='+params[key]).join('&');
 function validAPIOrigin(value){
   try{

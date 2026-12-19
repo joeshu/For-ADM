@@ -951,7 +951,12 @@ async function launchNativePlayer({forceNewSession=false}={}){
  const result=await native.play(url,mediaHeaders(client(),state.playURLs[state.playIndex]),{cleanHLS:state.cleanHLS,warmPlaylists:state.playURLs[state.playIndex]?.warmPlaylists||[],context,episodeKey:sessionKey(session),...(confirmedPlaybackIntent===null?{}:{wantsToPlay:confirmedPlaybackIntent}),frame:playerFrame(),startAt,rate:state.playbackRate,muted:state.playerMuted,title:session.movie.title+' · '+(session.episodeTitle||'')});
  if(launchID===nativeLaunchSerial&&nativeSession?.context===context&&Number(result?.attemptID)>0){nativeSession.attemptID=Number(result.attemptID);globalThis.__nativePlaybackAttemptID=nativeSession.attemptID;}
 }
-const authorizationFailure=message=>/unauthori[sz]ed|forbidden|HTTP\s*(?:401|403)|(?:401|403)\b|权限|授权|会员|付费|登录|账号|账户/i.test(String(message||''));
+// 权限类失败的判定：优先读结构化 authorizationScope（'line'=线路/票据级，
+// 只跳过该条线并继续换线；'account'=账号/凭据级，终止整轮自动恢复）。只有
+// 拿不到结构化标记时才回退到旧文案正则。电影猎手的解析接口会把线路级的
+// "会员"文案标成 line、看剧AI 的 403"暂未开放"同理——此前两者都会被旧正则
+// 误判成账号级失败，直接掐断整轮换线。
+const authorizationFailure=input=>{const scope=input&&typeof input==='object'&&input.authorizationScope?String(input.authorizationScope):'';if(scope==='line')return false;if(scope==='account')return true;const message=input&&typeof input==='object'?(input.message??''):input;return /unauthori[sz]ed|forbidden|HTTP\s*(?:401|403)|(?:401|403)\b|权限|授权|会员|付费|登录|账号|账户/i.test(String(message||''));};
 const episodeIdentity=title=>{const value=String(title||'').normalize('NFKC').trim().toLowerCase().replace(/\s+/g,'');const number=value.match(/^(?:第|ep(?:isode)?[._-]?)?0*(\d+)(?:集|话|期|章|节)?$/i);return number?'number:'+Number(number[1]):'';};
 const playbackTimelineKey=episode=>{for(const field of ['timelineId','timelineKey','globalId','mediaId','assetId','videoId']){const value=episode?.[field];if(value!=null&&String(value).trim())return field+':'+String(value).trim();}return '';};
 const detailPlaybackSession=(episode,preview=false)=>({siteId:state.site,movie:detailMovie(),episodeId:episode?.id,episodeTitle:episode?.title,timelineKey:playbackTimelineKey(episode),preview});
@@ -972,18 +977,18 @@ async function authorizeRecoveryAttempt(session,recovery,crossLine){
  }
  return allowed;
 }
-async function recoverPlayback(session,message=''){
- const key=sessionKey(session),recovery=state.playRecovery;
+async function recoverPlayback(session,reason=''){
+ const key=sessionKey(session),recovery=state.playRecovery,reasonObject=reason&&typeof reason==='object'?reason:null,message=String(reasonObject?reasonObject.message||'':reason||''),reasonAuthorization=authorizationFailure(reason);
  if(state.page!=='detail'||state.site!==session.siteId||String(state.detail?.id)!==session.movie.id||state.episode?.id!==session.episodeId||!recovery||recovery.key!==key||recovery.running)return;
- if(authorizationFailure(message)){state.playError='原站返回了权限或账号限制，请按原站提示处理。';render();return;}
+ if(reasonAuthorization){state.playError='原站返回了权限或账号限制，请按原站提示处理。';render();return;}
  // 恢复总时限：同一集从第一次失败起 90 秒内没播起来就停手报错。
  // 15 条线路每条都验一遍 + 原生 15 秒宽限 + 软解 10 秒，跑满要
  // 好几分钟，用户看到的只是无尽转圈；时限一到直接给明确结论。
  // 首帧一出就清零（ready 事件里），中途播起来又卡住重新计时。
  if(!recovery.startedAt)recovery.startedAt=Date.now();
- if(Date.now()-recovery.startedAt>90000){state.playLoading=false;state.playError='当前播放线路中断，已尝试可用备用地址和同集线路。可稍后重试或手动换线。'+(message&&!authorizationFailure(message)?' '+message:'');render();recordDiag('failed',message||'恢复超时，已尝试全部备用地址和线路');return;}
+ if(Date.now()-recovery.startedAt>90000){state.playLoading=false;state.playError='当前播放线路中断，已尝试可用备用地址和同集线路。可稍后重试或手动换线。'+(message&&!reasonAuthorization?' '+message:'');render();recordDiag('failed',message||'恢复超时，已尝试全部备用地址和线路');return;}
  recovery.running=true;recovery.failedURLs.add(state.playURLs[state.playIndex]?.url);recovery.failedLines.add(state.line);recovery.triedLines.add(state.line);
- let lastError=message;
+ let lastError=message,lastAuthorization=reasonAuthorization;
  const stillCurrent=()=>state.playRecovery===recovery&&state.page==='detail'&&state.site===session.siteId&&String(state.detail?.id)===session.movie.id&&state.episode?.id===session.episodeId;
  // C1：同集备用地址两两并行验证（已知死掉的地址已在 failedURLs 里跳过，
  // 已验证过的用 verifiedMeta 不再重复验），先通过的先播。
@@ -999,17 +1004,17 @@ async function recoverPlayback(session,message=''){
   const outcomes=await Promise.all(batch.map(({index,candidate})=>candidate.verifiedMeta?Promise.resolve({index,candidate,meta:candidate.verifiedMeta,error:null}):verifyMedia(client(),candidate.url,controller?.signal,candidate.headers,candidate.referrerPolicy).then(meta=>({index,candidate,meta,error:null}),error=>({index,candidate,meta:null,error}))));
   for(const {index,candidate,meta,error} of outcomes){
    if(!stillCurrent())return;
-   if(error){if(error.name==='AbortError'){recovery.running=false;return;}lastError=error.message;if(authorizationFailure(lastError))break;continue;}
+   if(error){if(error.name==='AbortError'){recovery.running=false;return;}lastError=error.message;lastAuthorization=authorizationFailure(error);if(lastAuthorization)break;continue;}
    if(!(await authorizeRecoveryAttempt(session,recovery,false))){lastError='自动恢复次数已达上限';break;}
    state.playIndex=index;if(meta?.warmPlaylists?.length)candidate.warmPlaylists=meta.warmPlaylists;state.playQualityLabel=meta?.qualityLabel||'';state.playBandwidth=meta?.bandwidth||0;state.playError='';state.playStatus='';recovery.running=false;render();if(native.native())await launchNativePlayer();else await $('#video')?.play().catch(()=>{});return;
   }
-  if(authorizationFailure(lastError))break;
+  if(lastAuthorization)break;
  }
- if(authorizationFailure(lastError)){if(stillCurrent()){recovery.running=false;state.playLoading=false;state.playError='原站返回了权限或账号限制，请按原站提示处理。';render();}return;}
+ if(lastAuthorization){if(stillCurrent()){recovery.running=false;state.playLoading=false;state.playError='原站返回了权限或账号限制，请按原站提示处理。';render();}return;}
  const detail=state.detail,requested=state.episode,lines=detail?.playSources||[],order=orderLinesByHealth(lines,-1,client().preferredPlaybackSiteId,state.lineHealth,state.site);
  let lineTries=0;let unverifiedTimeline=false;
- for(const target of order){if(recovery.triedLines.has(target)||recovery.failedLines.has(target)||lines[target]?.preview===true)continue;recovery.triedLines.add(target);const line=lines[target];try{if(!Array.isArray(line.list)||!line.list.length||line.list.length<Number(line.total||0)){const list=await client().episodes(detail.id,line,controller?.signal);if(Array.isArray(list)&&list.length)line.list=list;}if(!stillCurrent())return;const at=matchingEpisode(requested,line.list||[],{singleMovie:Number(detail.channelId)===1&&lines[state.line]?.list?.length===1,singleEpisodeSource:lines[state.line]?.list?.length===1});if(at<0)continue;if(!samePlaybackTimeline(requested,line.list[at])){unverifiedTimeline=true;continue;}if(!(await authorizeRecoveryAttempt(session,recovery,true))){lastError='自动跨线次数已达上限';break;}lineTries++;state.line=target;state.episodePage=Math.floor(at/20);state.playError='正在切换到另一条同集线路…';state.playStatus='正在试第 '+lineTries+' 条线路…';state.playLoading=true;state.playLoadingText=state.playStatus;render();recordDiag('switch','切换到'+(line.name||('线路 '+(target+1))));toast('已确认同一集的时间轴，正在尝试备用线路');recovery.running=false;await playEpisode(at,{automatic:true});return;}catch(error){if(error.name==='AbortError'){recovery.running=false;return;}lastError=error.message;if(authorizationFailure(lastError))break;}}
- if(!stillCurrent())return;recovery.running=false;state.playLoading=false;state.playError='当前线路已中断，已尝试同线备用地址。'+(unverifiedTimeline?'其他线路无法确认与当前集使用同一时间轴，请手动切换线路并选集。':'已停止自动恢复，请稍后重试或手动换线。')+(lastError&&!authorizationFailure(lastError)?' '+lastError:'');render();recordDiag('failed',lastError||'自动恢复完成');
+ for(const target of order){if(recovery.triedLines.has(target)||recovery.failedLines.has(target)||lines[target]?.preview===true)continue;recovery.triedLines.add(target);const line=lines[target];try{if(!Array.isArray(line.list)||!line.list.length||line.list.length<Number(line.total||0)){const list=await client().episodes(detail.id,line,controller?.signal);if(Array.isArray(list)&&list.length)line.list=list;}if(!stillCurrent())return;const at=matchingEpisode(requested,line.list||[],{singleMovie:Number(detail.channelId)===1&&lines[state.line]?.list?.length===1,singleEpisodeSource:lines[state.line]?.list?.length===1});if(at<0)continue;if(!samePlaybackTimeline(requested,line.list[at])){unverifiedTimeline=true;continue;}if(!(await authorizeRecoveryAttempt(session,recovery,true))){lastError='自动跨线次数已达上限';break;}lineTries++;state.line=target;state.episodePage=Math.floor(at/20);state.playError='正在切换到另一条同集线路…';state.playStatus='正在试第 '+lineTries+' 条线路…';state.playLoading=true;state.playLoadingText=state.playStatus;render();recordDiag('switch','切换到'+(line.name||('线路 '+(target+1))));toast('已确认同一集的时间轴，正在尝试备用线路');recovery.running=false;await playEpisode(at,{automatic:true});return;}catch(error){if(error.name==='AbortError'){recovery.running=false;return;}lastError=error.message;lastAuthorization=authorizationFailure(error);if(lastAuthorization)break;}}
+ if(!stillCurrent())return;recovery.running=false;state.playLoading=false;state.playError='当前线路已中断，'+(state.playURLs.length>1?'已尝试同线备用地址。':'该线路没有备用地址。')+(unverifiedTimeline?'其他线路无法确认与当前集使用同一时间轴，请手动切换线路并选集。':'已停止自动恢复，请稍后重试或手动换线。')+(lastError&&!lastAuthorization?' '+lastError:'');render();recordDiag('failed',lastError||'自动恢复完成');
 }
 async function choosePlayLine(index){
  if(!Number.isInteger(index)||!state.playURLs[index]||!state.episode)return;
@@ -1021,7 +1026,7 @@ async function choosePlayLine(index){
   if(requestID!==playSelectionSerial||epoch!==state.epoch||state.page!=='detail'||sessionKey(detailPlaybackSession(state.episode))!==sessionKey(session))return;
   if(meta?.warmPlaylists?.length)entry.warmPlaylists=meta.warmPlaylists;state.playQualityLabel=meta?.qualityLabel||'';state.playBandwidth=meta?.bandwidth||0;render();
   if(native.native())await launchNativePlayer({forceNewSession:true});else await $('#video')?.play().catch(()=>{});
- }catch(error){if(requestID===playSelectionSerial&&epoch===state.epoch&&error.name!=='AbortError')await recoverPlayback(session,error.message);}
+ }catch(error){if(requestID===playSelectionSerial&&epoch===state.epoch&&error.name!=='AbortError')await recoverPlayback(session,error);}
 }
 native.onPlaybackEvent=event=>{
  if(event.context!==nativeSession?.context)return;
