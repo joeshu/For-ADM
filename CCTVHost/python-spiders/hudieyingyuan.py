@@ -107,7 +107,7 @@ class Spider(SpiderBase):
                         site_list = json.loads(unquoted)
                         for item in site_list:
                             name = item.get("name", "").strip()
-                            if name == self.siteName or name == "稀缺资源":
+                            if self.siteName in name or "稀缺资源" in name:
                                 cand_urls = []
                                 main_url = item.get("url", "")
                                 if main_url:
@@ -185,6 +185,14 @@ class Spider(SpiderBase):
                 return {"code": e.code, "text": "", "err": str(e), "final_url": target_url}
             except Exception as e:
                 last_err = str(e)
+                # 传输层异常先用 requests 兜底: 同一 URL requests 常能通,
+                # 避免直接把一次代理抖动当成域名死亡去跑 _refresh (慢)。
+                try:
+                    import requests as _rq
+                    _r = _rq.get(target_url, headers=headers, timeout=10)
+                    return {"code": _r.status_code, "text": _r.text, "err": "", "final_url": _r.url}
+                except Exception as re:
+                    last_err = str(re)
                 if check_host and not domain_retried:
                     old_host = urllib.parse.urlparse(self.siteUrl).netloc
                     self.delCache("ptt01_dynamic_site_url")
@@ -196,6 +204,17 @@ class Spider(SpiderBase):
                 if attempt == 0:
                     continue
                 return {"code": -1, "text": "", "err": str(e), "final_url": target_url}
+
+        # urllib 在本机代理下常被中途断连 ("Remote end closed connection
+        # without response"), 而 requests/curl 同一 URL 正常: 最后用 requests
+        # 兜底拉一次, 避免整站被一次传输层抖动判死。
+        try:
+            import requests as _rq
+            _r = _rq.get(target_url, headers=headers, timeout=10)
+            _text = _r.text
+            return {"code": _r.status_code, "text": _text, "err": "", "final_url": _r.url}
+        except Exception as e:
+            last_err = str(e)
 
         return {"code": -1, "text": "", "err": last_err, "final_url": target_url}
 

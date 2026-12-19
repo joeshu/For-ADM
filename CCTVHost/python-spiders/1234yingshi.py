@@ -396,6 +396,25 @@ class Spider(_BaseSpider):
             pass
         return None
 
+    def _resolve_playerx_token(self, iframe, token, referer=None):
+        """playerx 类 iframe 的 ?url= 参数是裸 token（如 32 位 hex），不是直链。
+        其播放页 JS 里有 `playUrl = "https://<host>/lunli/" + url`，真实流地址为
+        前缀 + token。取不到前缀时返回 None（调用方回 parse=0 空链接）。"""
+        try:
+            r = self._get(iframe, referer=referer or (self.base_url + "/"))
+            if r is None or getattr(r, "status_code", 0) != 200:
+                return None
+            html = getattr(r, "text", "") or ""
+            m = re.search(r'playUrl\s*=\s*"(https?://[^"]+)"\s*\+\s*url', html)
+            if m:
+                return m.group(1) + token
+            m = re.search(r'"(https?://[^"]+/lunli/)"', html)
+            if m:
+                return m.group(1) + token
+        except Exception:
+            pass
+        return None
+
     def playerContent(self, flag, id, vipFlags=None):
         parts = str(id).split("|")
         if len(parts) != 3:
@@ -425,10 +444,19 @@ class Spider(_BaseSpider):
                 print(f"[{self.name}] Pattern A /proxy 返回异常：{pr.text[:120]}")
             except Exception as e:
                 print(f"[{self.name}] Pattern A 异常: {e}")
-            return {"parse": 1, "url": iframe, "header": header}
+            return {"parse": 0, "url": "", "header": header}
 
         m3u8 = self._extract_query_url(iframe)
         if m3u8:
-            print(f"[{self.name}] Pattern B 直出 m3u8：{m3u8[:80]}")
-            return {"parse": 0, "url": m3u8, "header": header}
-        return {"parse": 1, "url": iframe, "header": header}
+            if m3u8.startswith("http"):
+                print(f"[{self.name}] Pattern B 直出 m3u8：{m3u8[:80]}")
+                return {"parse": 0, "url": m3u8, "header": header}
+            # 裸 token：按 playerx 页的 lunli 前缀拼出真实流地址
+            resolved = self._resolve_playerx_token(
+                iframe, m3u8, referer=f"{self.base_url}/v/{vid}.html")
+            if resolved:
+                print(f"[{self.name}] Pattern B token 已解析：{resolved[:80]}")
+                return {"parse": 0, "url": resolved, "header": header}
+            print(f"[{self.name}] Pattern B token 无法解析：{m3u8[:80]}")
+            return {"parse": 0, "url": "", "header": header}
+        return {"parse": 0, "url": "", "header": header}

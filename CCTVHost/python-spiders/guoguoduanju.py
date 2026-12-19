@@ -444,6 +444,65 @@ class Spider(Spider):
     # ============================================================================
     # 八、detailContent: 详情页与播放线路
     # ============================================================================
+    def _first_episode_url(self, group):
+        """取一组分集串的首集 URL, 取不到返回 ''。"""
+        try:
+            eps = (group or '').split('#')
+            if not eps or not eps[0]:
+                return ''
+            parts = eps[0].split('$')
+            u = (parts[-1] if parts else '').strip()
+            return u if u.startswith('http') else ''
+        except Exception:
+            return ''
+
+    def _reorder_lines_by_first_episode(self, groups):
+        """按首集存活度重排线路下标: 活(200/206)在前, 未知(403/超时等,
+        可能是本机出口被拦)居中保序, 死(404/410)沉底。并行探活, 总预算 8 秒。
+        没有任何一条线确认活着时返回 None (保持原序)。"""
+        import threading
+        results = {}
+
+        def probe(idx, url):
+            score = 1
+            try:
+                if _HAS_REQUESTS and self.session is not None:
+                    r = self.session.get(url, timeout=5, stream=True)
+                    try:
+                        code = r.status_code
+                    finally:
+                        r.close()
+                else:
+                    resp = self.fetch(url, headers=self.headers)
+                    code = getattr(resp, 'status_code', 0) or 0
+                if code in (200, 206):
+                    score = 0
+                elif code in (404, 410):
+                    score = 2
+            except Exception:
+                score = 1
+            results[idx] = score
+
+        threads = []
+        for idx, grp in enumerate(groups):
+            u = self._first_episode_url(grp)
+            if not u:
+                results[idx] = 1
+                continue
+            t = threading.Thread(target=probe, args=(idx, u))
+            t.daemon = True
+            t.start()
+            threads.append(t)
+        deadline = time.time() + 8
+        for t in threads:
+            left = deadline - time.time()
+            if left <= 0:
+                break
+            t.join(left)
+        if not any(s == 0 for s in results.values()):
+            return None
+        return sorted(range(len(groups)), key=lambda i: (results.get(i, 1), i))
+
     def detailContent(self, ids):
         result = {'list': []}
         if not ids:
@@ -505,6 +564,15 @@ class Spider(Spider):
                         display_names.append('线路%d' % (len(display_names) + 1))
                     url_list = url_list[:len(display_names)]
 
+                # 首集存活探测重排: 默认首线若是死链(如 404), App 点播即黑屏。
+                # 活线排前、未知线保序居中、死线沉底; 无活线时保持原序。
+                try:
+                    order = self._reorder_lines_by_first_episode(url_list)
+                    if order:
+                        display_names = [display_names[i] for i in order]
+                        url_list = [url_list[i] for i in order]
+                except Exception as e:
+                    self._dbg('line probe error:', e)
                 vod['vod_play_from'] = '$$$'.join(display_names)
                 vod['vod_play_url'] = '$$$'.join(url_list)
             else:

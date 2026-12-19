@@ -321,6 +321,7 @@ class Spider(Spider):
         }
 
     def categoryContent(self, cid, page, filter, ext):
+        ext = ext if isinstance(ext, dict) else {}
         t = cid
         _type = ext.get('type') if ext.get('type') else ''
         __class = ext.get('class') if ext.get('class') else ''
@@ -340,8 +341,16 @@ class Spider(Spider):
             aa = re.findall(r'\\"list\\":(.*?)}}}]', res.text)
             if not aa:
                 return {'list': [], 'parse': 0, 'jx': 0}
-            bb = aa[0].replace('\\"', '"')
-            data_list = json.loads(bb)
+            # 页面是双层转义的 JSON: 结构引号为 \" , 简介里的字面引号为 \\\"
+            # (3 个反斜杠 + 引号)。直接 replace 会把简介里的引号还原成裸引号,
+            # json.loads 在简介处报 "Expecting ',' delimiter"。先把字面引号占位,
+            # 再还原结构引号, 最后把占位写回 \" ; 解不开时返回空列表而不是抛错。
+            _PH = '\u0001'
+            bb = aa[0].replace('\\\\\\"', _PH).replace('\\"', '"').replace(_PH, '\\"')
+            try:
+                data_list = json.loads(bb)
+            except Exception:
+                return {'list': [], 'parse': 0, 'jx': 0}
             for i in data_list:
                 video_list.append(
                     {

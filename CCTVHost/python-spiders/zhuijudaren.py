@@ -334,6 +334,44 @@ class Spider(Spider):
                 got[i] = eps
         lines = [(LINES[i][0], got[i]) for i in range(len(LINES)) if i in got]
         ex.shutdown(wait=False)
+        # 首集存活探测：追剧1 线的 lz 源（v.lfthirtytwo.com / v.cdnlz28.com）
+        # 首集已 404（源站删片，手机上也一样死），却因排在首位被 App 默认选中。
+        # 逐线探首集（Range 只取前 8KB，不下载整文件；顺序探，全局预算 12s，
+        # 探到第一个活组即停）：404 的组丢弃；200/206 的组排到前面；
+        # 403/超时/代理错误等判不出的保留原位（可能是本机出口被拦，手机上未必死）。
+        if len(lines) > 1:
+            deadline = time.time() + 12
+            live_i, unknown_i, dead_i = [], [], []
+            for i in range(len(lines)):
+                if live_i or time.time() > deadline:
+                    unknown_i.append(i)
+                    continue
+                try:
+                    first_u = lines[i][1][0][1]
+                    u = first_u.split('|', 1)[1].strip() if '|' in first_u else first_u.strip()
+                    t_left = max(2.0, deadline - time.time())
+                    r = self.s.get(u, headers={'User-Agent': UA, 'Range': 'bytes=0-8191'},
+                                   timeout=min(8.0, t_left), stream=True)
+                    code = getattr(r, 'status_code', 200)
+                    try:
+                        r.close()
+                    except Exception:
+                        pass
+                    if code == 404:
+                        dead_i.append(i)
+                    elif code in (200, 206):
+                        live_i.append(i)
+                        break
+                    else:
+                        unknown_i.append(i)
+                except Exception as e:
+                    if getattr(e, 'code', None) == 404 or '404' in str(e):
+                        dead_i.append(i)
+                    else:
+                        unknown_i.append(i)
+            order = live_i + unknown_i + [i for i in range(len(lines))
+                                          if i not in live_i and i not in unknown_i and i not in dead_i]
+            lines = [lines[i] for i in order]
         # 海报优先走量子源（与线路同源）；无海报时再试一次 APP suggest
         # 接口（单次 5 秒短试，失败即放弃，不阻塞详情返回）。
         pic = self._pic(name)

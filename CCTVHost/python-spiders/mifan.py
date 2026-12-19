@@ -70,6 +70,8 @@ class Spider(Spider):
         pass
 
     def categoryContent(self, tid, pg, filter, extend):
+        if not isinstance(extend, dict):
+            extend = {}
         body = {"area": extend.get('area', '全部'), "year": extend.get('year', '全部'), "type_id": tid, "page": pg,
                 "sort": extend.get('sort', '最新'), "lang": extend.get('lang', '全部'),
                 "class": extend.get('class', '全部')}
@@ -103,8 +105,13 @@ class Spider(Spider):
 
     def searchContent(self, key, quick, pg="1"):
         body = f"keywords={key}&type_id=0&page={pg}"
-        data = self.getdata("/api.php/getappapi.index/searchList", body)
-        result = {"list": data["search_list"], "page": pg}
+        try:
+            data = self.getdata("/api.php/getappapi.index/searchList", body)
+        except Exception:
+            # searchList 服务端目前 500 (其上游 localhost:8384 拒绝连接),
+            # 非蜘蛛问题: 返回空列表而不是抛错, 让 App 显示"无结果"而非报错。
+            return {"list": [], "page": pg}
+        result = {"list": data.get("search_list", []), "page": pg}
         return result
 
     def playerContent(self, flag, id, vipFlags):
@@ -149,14 +156,25 @@ class Spider(Spider):
         headers = {
             'User-Agent': 'okhttp/3.14.9'
         }
-        response = self.fetch('https://miget-1313189639.cos.ap-guangzhou.myqcloud.com/mifun.txt',headers=headers).text
-        return self.host_late(response.split('\n'))
+        # mifun.txt 偶尔因出口抖动拉不到: 拉不到时直接用已知的三域名兜底,
+        # 不要让 init 抛错导致整站 AttributeError (无 self.host)。
+        try:
+            response = self.fetch('https://miget-1313189639.cos.ap-guangzhou.myqcloud.com/mifun.txt',headers=headers).text
+            urls = [u.strip() for u in response.splitlines() if u.strip().startswith('http')]
+        except Exception:
+            urls = []
+        if not urls:
+            urls = ['http://get.mymifun.com', 'https://getcf.mymifun.com', 'https://getcn.mymifun.com']
+        return self.host_late(urls)
 
     def host_late(self, url_list):
         if isinstance(url_list, str):
             urls = [u.strip() for u in url_list.split(',')]
         else:
             urls = url_list
+        urls = [u.strip() for u in urls if u and u.strip().startswith('http')]
+        if not urls:
+            return ''
         if len(urls) <= 1:
             return urls[0] if urls else ''
 
@@ -167,7 +185,7 @@ class Spider(Spider):
             try:
                 url = url.strip()
                 start_time = time.time()
-                response = requests.head(url, timeout=1.0, allow_redirects=False)
+                response = requests.head(url, timeout=3.0, allow_redirects=False)
                 delay = (time.time() - start_time) * 1000
                 results[url] = delay
             except Exception as e:
@@ -178,7 +196,11 @@ class Spider(Spider):
             t.start()
         for t in threads:
             t.join()
-        return min(results.items(), key=lambda x: x[1])[0]
+        best = min(results.items(), key=lambda x: x[1])
+        # 全部探活失败时回第一个有效域名, 不要把平局判给无效条目。
+        if best[1] == float('inf'):
+            return urls[0]
+        return best[0]
 
     def getdid(self):
         did=self.getCache('did')
