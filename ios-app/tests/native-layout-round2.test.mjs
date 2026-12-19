@@ -36,7 +36,7 @@ test('settings surfaces wrap every block in group cards', () => {
 test('long option rows collapse into UIMenus instead of overflowing chips', () => {
   assert.ok(main.includes('- (CGFloat)addChipMenuAtY:(CGFloat)y items:(NSArray*)items action:(NSString*)action selectedKey:(NSString*)selectedKey label:(NSString*)labelText {'), 'a menu builder must exist');
   assert.ok(main.includes('showsMenuAsPrimaryAction=YES'), 'tapping the summary row must open the menu directly');
-  assert.ok(main.includes('ua.state=on?UIActionStateOn:UIActionStateOff'), 'the current choice must be checkmarked with UIAction state');
+  assert.ok(main.includes('ua.state=on?UIMenuElementStateOn:UIMenuElementStateOff'), 'the current choice must be checkmarked with UIMenuElement state');
   assert.ok(main.includes('[ss.owner sendPageAction:action payload:@{@"id":key}]'), 'menu picks must reuse the existing page action pipeline');
   assert.ok(main.includes('items:lines action:@"play-source"'), 'play sources must go through the menu builder');
   assert.ok(main.includes('items:addresses action:@"play-line"'), 'backup addresses must go through the menu builder');

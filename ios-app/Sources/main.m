@@ -684,7 +684,7 @@ static UIFont* SYMetricsFont(CGFloat size, UIFontWeight weight, CGFloat maxScale
   UIAction*ua=[UIAction actionWithTitle:name.length?name:key image:nil identifier:nil handler:^(UIAction*act){
    __strong SYAppScreenController*ss=ws;if(!ss)return;[ss.owner sendPageAction:action payload:@{@"id":key}];
   }];
-  ua.state=on?UIActionStateOn:UIActionStateOff;[children addObject:ua];
+  ua.state=on?UIMenuElementStateOn:UIMenuElementStateOff;[children addObject:ua];
  }
  SYLiveActionButton*mb=[self button:[NSString stringWithFormat:@"%@ · %@ ▾",labelText,current.length?current:@"未选择"] action:action payload:@{@"id":selectedKey?:@""}];
  mb.frame=CGRectMake(16,y,w-32,44);mb.titleLabel.adjustsFontSizeToFitWidth=YES;mb.titleLabel.minimumScaleFactor=.7;
@@ -700,7 +700,7 @@ static UIFont* SYMetricsFont(CGFloat size, UIFontWeight weight, CGFloat maxScale
 }
 - (CGFloat)addTransientStatusAtY:(CGFloat)y {
  NSString*errorText=[self.state[@"error"] isKindOfClass:NSString.class]?self.state[@"error"]:@"";if(!errorText.length&&!([self.state[@"loading"] boolValue]))return 0;
- if(errorText.length){SYLiveActionButton*b=[self addButton:errorText action:@"refresh" data:@{} y:y height:44];b.titleLabel.adjustsFontSizeToFitWidth=YES;b.titleLabel.minimumScaleFactor=.7;return 52;}
+ if(errorText.length){UIButton*b=[self addButton:errorText action:@"refresh" data:@{} y:y height:44];b.titleLabel.adjustsFontSizeToFitWidth=YES;b.titleLabel.minimumScaleFactor=.7;return 52;}
  NSString*page=self.state[@"page"]?:@"home";
  if([@[@"home",@"browse",@"search",@"discover",@"collection"] containsObject:page]&&![self stateHasVisibleContent])return [self addSkeletonAtY:y];
  [self addButton:@"正在加载…" action:@"" data:@{} y:y height:42];return 50;
@@ -874,7 +874,7 @@ static UIFont* SYMetricsFont(CGFloat size, UIFontWeight weight, CGFloat maxScale
 }
 - (void)keySeekBack:(UIKeyCommand*)cmd {[self.owner sendPageAction:@"player-seek" payload:@{@"id":@"-15"}];}
 - (void)keySeekForward:(UIKeyCommand*)cmd {[self.owner sendPageAction:@"player-seek" payload:@{@"id":@"15"}];}
-- (void)keyRefresh:(UIKeyCommand*)cmd {[self refreshControl endRefreshing];[self.owner sendPageAction:@"refresh" payload:@{}];}
+- (void)keyRefresh:(UIKeyCommand*)cmd {[self.refreshControl endRefreshing];[self.owner sendPageAction:@"refresh" payload:@{}];}
 - (void)keyBack:(UIKeyCommand*)cmd {
  NSString*current=self.state[@"page"]?:@"";
  if([current isEqualToString:@"detail"])[self.owner sendPageAction:@"back" payload:@{}];
