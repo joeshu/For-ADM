@@ -42,7 +42,9 @@ export class YqkClient extends SiteClient {
   finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
  }
  async post(path,params={},signal){
-  const bases=[...new Set([this.preferred.cache,...this.apiOrigins].filter(Boolean))];let last;
+  const now=Date.now(),ordered=[...new Set([this.preferred.cache,...this.apiOrigins].filter(Boolean))];
+  const bases=[...ordered.filter(base=>(this.badOrigins.get(base)||0)<=now),...ordered.filter(base=>(this.badOrigins.get(base)||0)>now)];
+  let last;
   for(let offset=0;offset<bases.length;offset+=3){
    if(signal?.aborted)throw new DOMException('请求取消','AbortError');
    const controllers=new Map(),pending=bases.slice(offset,offset+3).map(base=>{const controller=new AbortController(),forward=()=>controller.abort();controllers.set(base,{controller,forward});signal?.addEventListener('abort',forward,{once:true});const started=Date.now();return this.network(this.buildRequest(base,path,params),controller.signal).then(response=>{
@@ -50,12 +52,12 @@ export class YqkClient extends SiteClient {
     let body;try{body=decode(response);}catch{throw Error('网站接口数据格式已变化');}
     if(body?.result!==true){const message=body?.msg||'网站暂时无法提供数据';if(authDenial(body?.operateCode,message))throw new ServiceError(message,Number(body.operateCode)||403);throw Object.assign(Error(message),{businessDenial:true});}
     const ms=Date.now()-started;this.recordHealth(base,'cache',ms,true);this.recordHealth(base,'logic',ms,true);return {base,data:body.data};
-   }).catch(error=>{if(!controllers.get(base).controller.signal.aborted){const ms=Date.now()-started;this.recordHealth(base,'cache',ms,false);this.recordHealth(base,'logic',ms,false);}throw Object.assign(error,{failedBase:base});});});
+   }).catch(error=>{if(!controllers.get(base).controller.signal.aborted){const ms=Date.now()-started;this.badOrigins.set(base,Date.now()+60000);this.recordHealth(base,'cache',ms,false);this.recordHealth(base,'logic',ms,false);}throw Object.assign(error,{failedBase:base});});});
    let remaining=pending.slice();
    while(remaining.length){
     const outcome=await Promise.race(remaining.map(p=>p.then(value=>({ok:true,p,value}),error=>({ok:false,p,error}))));
     remaining=remaining.filter(p=>p!==outcome.p);
-    if(outcome.ok){for(const [base,{controller,forward}]of controllers){signal?.removeEventListener('abort',forward);if(base!==outcome.value.base)controller.abort();}this.preferred.cache=outcome.value.base;this.preferred.logic=outcome.value.base;try{this.storage.setItem(this.key+'preferredApiOrigin',outcome.value.base);}catch{}return outcome.value.data;}
+    if(outcome.ok){for(const [base,{controller,forward}]of controllers){signal?.removeEventListener('abort',forward);if(base!==outcome.value.base)controller.abort();}this.badOrigins.delete(outcome.value.base);this.preferred.cache=outcome.value.base;this.preferred.logic=outcome.value.base;try{this.storage.setItem(this.key+'preferredApiOrigin',outcome.value.base);}catch{}return outcome.value.data;}
     last=outcome.error;if(signal?.aborted)throw new DOMException('请求取消','AbortError');if(outcome.error instanceof ServiceError||outcome.error.businessDenial){for(const [base,{controller,forward}]of controllers){signal?.removeEventListener('abort',forward);controller.abort();}throw outcome.error;}
    }
    for(const [base,{controller,forward}]of controllers)signal?.removeEventListener('abort',forward);
@@ -63,13 +65,22 @@ export class YqkClient extends SiteClient {
   throw last||Error('没有可用的网站数据线路');
  }
  async bootstrap(signal){
+  let initialError=null;
   try{
-   if(this.apiOrigins.length){const data=await this.post('/v2/api/home/header',{},signal);if(!Array.isArray(data?.channeList))throw Error('网站分类数据格式已变化');this.childFilters.clear();this.config={vodTabs:data.channeList.filter(c=>numeric(c.channelId)&&c.channelName).map(c=>({type:'category',channelId:Number(c.channelId),text:String(c.channelName),isAdult:false})),adultChannelIds:[],groups:[],channelListQuery:[],urls:{cache:this.apiOrigins.slice(),logic:this.apiOrigins.slice()},supportsAccount:false};return this.config;}
+   if(this.apiOrigins.length){
+    try{
+     const data=await this.post('/v2/api/home/header',{},signal);if(!Array.isArray(data?.channeList))throw Error('网站分类数据格式已变化');this.childFilters.clear();this.config={vodTabs:data.channeList.filter(c=>numeric(c.channelId)&&c.channelName).map(c=>({type:'category',channelId:Number(c.channelId),text:String(c.channelName),isAdult:false})),adultChannelIds:[],groups:[],channelListQuery:[],urls:{cache:this.apiOrigins.slice(),logic:this.apiOrigins.slice()},supportsAccount:false};return this.config;
+    }catch(error){
+     if(error.name==='AbortError'||signal?.aborted||error instanceof ServiceError||error.businessDenial)throw error;
+     initialError=error;
+    }
+   }
    const r=await this.network({url:this.site.origin+'/js/baseUrlList.js',method:'GET',headers:{Referer:this.site.origin+'/'}},signal,8000);
    if(r.status===200){const text=crypto().enc.Utf8.stringify(crypto().enc.Base64.parse(r.bodyBase64||''));const match=text.match(/\bbaseApiList\s*=\s*(\[[\s\S]*?\])/);
     if(match){const list=JSON.parse(match[1]);if(Array.isArray(list)){const discovered=[...new Set(list.map(origin).filter(Boolean))];if(discovered.length){this.apiOrigins=[...new Set([...discovered,...this.apiOrigins])];try{this.storage.setItem(this.key+'apiOrigins',JSON.stringify(discovered));}catch{}}}}
    }
-  }catch(error){if(error.name==='AbortError'||!this.apiOrigins.length)throw error;}
+  }catch(error){if(error.name==='AbortError'||error instanceof ServiceError||error.businessDenial||!this.apiOrigins.length)throw error;}
+  if(initialError&&!this.apiOrigins.length)throw initialError;
   const data=await this.post('/v2/api/home/header',{},signal);
   if(!Array.isArray(data?.channeList))throw Error('网站分类数据格式已变化');
   this.childFilters.clear();
@@ -125,12 +136,18 @@ export class YqkClient extends SiteClient {
   await this.ready(signal);const d=this.details.get(String(vodId))||await this.detail(vodId,signal),line=d.playSources.find(x=>x.siteId===siteId);
   if(!line?.list.some(e=>String(e.id)===String(episodeId)))throw Error('此线路未找到对应选集');
   const resolutions=await this.post('/v2/api/vodInfo/epDetail',{vodEpId:Number(episodeId)},signal);
-  if(!Array.isArray(resolutions))throw Error('网站清晰度数据格式已变化');const allowed=resolutions.filter(r=>r.canPlay===true),resolution=allowed.find(r=>r.defaultSelect===true)||allowed[0];
+  if(!Array.isArray(resolutions))throw Error('网站清晰度数据格式已变化');
+  const allowed=resolutions.filter(r=>r.canPlay===true).slice().sort((a,b)=>Number(b.defaultSelect===true)-Number(a.defaultSelect===true));
   // A successful metadata response may describe an app-only line. Skip it
   // without requesting a denied URL; explicit server auth errors remain fatal.
-  if(!resolution)throw Error('此线路暂不提供可播放清晰度，请选择其他线路');
-  const p=await this.post('/v2/api/vodInfo/playUrl',{vodResolution:resolution.vodResolution,epId:Number(episodeId)},signal),url=safeHTTPS(p?.playUrl);
-  if(!url)throw Error(p?.popMsg||'此线路暂未返回可播放地址');return {playUrls:[{url,name:String(resolution.showName||'默认清晰度'),headers:{Referer:this.site.origin+'/'}}]};
+  if(!allowed.length)throw Error('此线路暂不提供可播放清晰度，请选择其他线路');
+  let lastMessage='';
+  for(const resolution of allowed.slice(0,2)){
+   const p=await this.post('/v2/api/vodInfo/playUrl',{vodResolution:resolution.vodResolution,epId:Number(episodeId)},signal),url=safeHTTPS(p?.playUrl);
+   if(url)return {playUrls:[{url,name:String(resolution.showName||'默认清晰度'),headers:{Referer:this.site.origin+'/'}}]};
+   if(p?.popMsg)lastMessage=p.popMsg;
+  }
+  throw Error(lastMessage||'此线路暂未返回可播放地址');
  }
  async anonymous(){throw new ServiceError('此来源使用公开网站访问，暂不支持在 App 内创建访客账号',403);}
  async login(){throw new ServiceError('此来源暂不支持在 App 内登录，请保留原站访问限制',403);}

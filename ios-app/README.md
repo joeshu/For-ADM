@@ -22,6 +22,8 @@
 
 产物：`dist/Sanyuan-<版本号>-unsigned.ipa`（版本号与 `package.json` 一致，由构建脚本自动生成）。
 
+1.0.16 全站源稳定性加固与九屏视觉精修：5 套物理后端 / 8 个站源全面加固——`SiteClient` 与 `YqkClient` 增加 60s `badOrigins` 失败节点隔离、多节点超时回退与 `baseUrlList.js` 动态发现，电影猎手新增 502/503/504 单次瞬态重试与 120s 选集缓存复用，搜剧AI 完善 `authorizationScope` 与 `m3u8` 优先排序及 GET 瞬态重试，看剧AI 5xx 故障记录健康状态并持久化 `preferredOrigin`、`auto` 模式跳过失败票据继续尝试；`playback.mjs` 补齐 `MediaError.authorizationScope='line'` 与 `rateLimitRemainingMs()` 冷却期中断；统一 `switchSite()` 与跨物理后端回退推荐 `recommendedFallbackSite()`；全面打磨 9 个原生 UIKit 页面（顶部发丝线、统一卡片与输入框样式、连续圆角、站源健康圆点与动态测宽、分类高亮、搜索历史/清空/重置筛选、延迟分级标签、诊断状态色条卡片等）与 Web 预览样式（紧凑可滚动站源胶囊、`--border` 别名修复与聚焦环）。新增 7 项回归测试（累计 260/260 通过）。
+
 1.0.15 换源与恢复链路加固：权限类失败改为结构化判定——`ServiceError` 携带 `authorizationScope`，账号/凭据级（401 签名失效）才终止整轮自动恢复，线路/票据级（电影猎手逐线路解析的"会员"文案、看剧AI 403"暂未开放"）只跳过该线继续换线，修复了前者误杀整轮恢复、后者漏判白耗跨线预算的问题；单地址线路的恢复失败提示不再声称"已尝试同线备用地址"；8 站换源能力逐站研究入库 [docs/source-switching](docs/source-switching/README.md)（四层换源矩阵 + 每站 file:line 证据）。新增 1 组契约测试（累计 253 项通过）。
 
 1.0.14 原生 UI 与交互体系化优化：内容栏上限 720pt，旋转/分屏按新宽度整页重排，海报与选集栏数随宽度自适应；详情页把播放/收藏与错误恢复卡前置，iPad 宽屏改为双栏头图；设置页归组为 9 张分组卡片，超过 4 条的播放线路与备用地址折叠为 UIMenu；列表加载改为脉动骨架屏；海报长按弹快捷菜单（详情/全网搜同名/复制片名）；iPad 硬件键盘支持 ±15 秒、⌘R 刷新、Esc 返回、⌘1-5 切页签；全量接入动态字体（UIFontMetrics 按控件密度分档缩放，系统字号变化整页重建）；另含下拉刷新、按钮触感、左边缘返回、当前 Tab 再点回顶、SF Symbols、原生 UIPageControl 与 VoiceOver 标签补齐。新增 4 组源代码契约测试（累计 246 项通过），改动说明与验证记录见 [原生 UI 布局与交互优化](docs/ui-layout-refinement.md)。

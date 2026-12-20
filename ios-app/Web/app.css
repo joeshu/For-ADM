@@ -760,3 +760,19 @@ html[data-theme="white"] .detail-content .cockpit-badge.prefetch-ready{backgroun
 .episode.is-watched::after{content:'✓';font-size:10px;opacity:.7;margin-left:3px}
 .cross-site-panel{margin:14px 0 18px;padding:12px;border-radius:16px;background:var(--panel2);border:1px solid var(--border)}
 .cross-site-group+.cross-site-group{margin-top:16px;padding-top:14px;border-top:1px solid var(--border)}
+
+/* 2026-12-20 UI Polish: compact scrollable source pills, focus rings & crisp card borders */
+:root{--border:var(--line)}
+.sources{gap:5px;padding:4px;scroll-behavior:smooth;scroll-padding-inline:8px}
+.sources button{flex:0 0 auto;min-width:68px;min-height:36px;padding:7px 13px;font-size:12.5px;font-weight:500;white-space:nowrap;transition:background-color .16s ease,color .16s ease,box-shadow .16s ease}
+.sources .active{font-weight:650}
+html[data-theme="white"] .sources .active{background:#fff;color:#1768df;box-shadow:0 2px 8px #16213a14,inset 0 0 0 1px #2878f028}
+html[data-theme="black"] .sources .active{background:#1b3530;color:var(--accent);box-shadow:inset 0 0 0 1px #8ce1cf44}
+.searchinput{transition:border-color .16s ease,box-shadow .16s ease}
+.searchinput:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px #2878f018}
+html[data-theme="black"] .searchinput:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px #8ce1cf22}
+.notice{border:1px solid var(--line)}
+html[data-theme="white"] .notice{border-color:#e6e9f0}
+html[data-theme="black"] .notice{border-color:#ffffff12}
+@media(prefers-reduced-motion:reduce){.sources{scroll-behavior:auto}.sources button,.searchinput{transition:none}}
+

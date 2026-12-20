@@ -75,12 +75,12 @@ export class KanjuClient extends SiteClient {
     const headers=this.requestHeaders(origin,method,path),response=await this.network({url:origin+path,method,headers,...body===undefined?{}:{body:JSON.stringify(body)}},signal),status=Number(response.status);
     if(status===429){this.cooldownUntil=Date.now()+30000;throw new ServiceError('看剧AI请求过于频繁，请稍后重试',429);}
     if([401,403].includes(status))throw new ServiceError(status===401?'看剧AI签名校验失败，请更新 App':'看剧AI暂未开放此资源',status,status===401?'account':'line');
-    if(status>=500){this.badOrigins.set(origin,Date.now()+60000);last=Error('看剧AI线路暂时不可用（HTTP '+status+'）');continue;}
+    if(status>=500){const ms=Date.now()-started;this.badOrigins.set(origin,Date.now()+60000);this.recordHealth(origin,'cache',ms,false,Object.assign(Error('HTTP '+status),{code:status}));this.recordHealth(origin,'logic',ms,false,Object.assign(Error('HTTP '+status),{code:status}));last=Error('看剧AI线路暂时不可用（HTTP '+status+'）');continue;}
     const data=decode(response);
     if(status<200||status>=300){const error=Error('看剧AI请求失败（HTTP '+status+'）');error.status=status;throw error;}
     if(data?.error||data?.success===false){const statusCode=Number(data?.error?.status||data?.status||0),message=String(data?.error?.message||data?.message||'看剧AI暂时无法提供此内容');if(statusCode===429){this.cooldownUntil=Date.now()+30000;throw new ServiceError('看剧AI请求过于频繁，请稍后重试',429);}throw new ServiceError(message,statusCode||400,statusCode===401?'account':statusCode===403?'line':'');}
     if(!data||typeof data!=='object'||Array.isArray(data))throw Error('看剧AI响应结构已变化');
-    const ms=Date.now()-started;this.preferredOrigin=origin;this.preferred.cache=origin;this.preferred.logic=origin;this.badOrigins.delete(origin);this.recordHealth(origin,'cache',ms,true);this.recordHealth(origin,'logic',ms,true);return data;
+    const ms=Date.now()-started;this.preferredOrigin=origin;this.preferred.cache=origin;this.preferred.logic=origin;try{this.storage.setItem(this.key+'preferredOrigin',origin);}catch{}this.badOrigins.delete(origin);this.recordHealth(origin,'cache',ms,true);this.recordHealth(origin,'logic',ms,true);return data;
    }catch(error){
     abortIf(signal);if(error instanceof ServiceError)throw error;last=error;const ms=Date.now()-started;this.badOrigins.set(origin,Date.now()+60000);this.recordHealth(origin,'cache',ms,false);this.recordHealth(origin,'logic',ms,false);
    }
@@ -226,13 +226,31 @@ export class KanjuClient extends SiteClient {
    const candidates=[...new Map(lines.filter(directLine).map(line=>[lineKey(line),line])).values()].sort(lineOrder).slice(0,3);
    if(candidates.length)return {playUrls:candidates.map(mediaLine)};
    const tickets=lines.filter(ticketLine).sort(lineOrder).slice(0,3),playUrls=[];
-   for(const line of tickets){const ticket=line.url.slice('resolve://'.length),resolved=await this.api('/v1/playback/resolve-line?view=compact',{method:'POST',body:{ticket},signal}),media=resolved.line;if(!media||Number(media.minimum_user_level||0)>0||!safeHTTPS(media.url))continue;playUrls.push({...mediaLine(media),name:String(line.label||'解析线路')});}
-   if(playUrls.length)return {playUrls};throw Error('看剧AI此集暂未返回可用的 HTTPS 线路');
+   let lastTicketErr=null;
+   for(const line of tickets){
+    try{
+     const ticket=line.url.slice('resolve://'.length),resolved=await this.api('/v1/playback/resolve-line?view=compact',{method:'POST',body:{ticket},signal}),media=resolved.line;
+     if(!media||Number(media.minimum_user_level||0)>0||!safeHTTPS(media.url))continue;
+     playUrls.push({...mediaLine(media),name:String(line.label||'解析线路')});
+    }catch(error){
+     if(error?.name==='AbortError'||Number(error?.code)===429||error?.authorizationScope==='account')throw error;
+     lastTicketErr=error;
+    }
+   }
+   if(playUrls.length)return {playUrls};throw lastTicketErr||Error('看剧AI此集暂未返回可用的 HTTPS 线路');
   }
   const line=lines.find(item=>lineKey(item)===route.key);if(!line)throw Error('看剧AI此集未提供所选线路，请切换同集线路');
   if(route.type==='direct'&&directLine(line))return {playUrls:[mediaLine(line)]};
   if(route.type==='ticket'&&ticketLine(line)){
-   const ticket=line.url.slice('resolve://'.length),resolved=await this.api('/v1/playback/resolve-line?view=compact',{method:'POST',body:{ticket},signal}),media=resolved.line;
+   let resolved;
+   try{
+    const ticket=line.url.slice('resolve://'.length);
+    resolved=await this.api('/v1/playback/resolve-line?view=compact',{method:'POST',body:{ticket},signal});
+   }catch(error){
+    if(error?.name==='AbortError'||Number(error?.code)===429||error?.authorizationScope==='account')throw error;
+    throw new ServiceError(error?.message||'看剧AI解析线路暂时不可用',error?.code||400,'line');
+   }
+   const media=resolved.line;
    if(!media||Number(media.minimum_user_level||0)>0||!safeHTTPS(media.url))throw Error('看剧AI解析线路未返回可用的 HTTPS 媒体地址');
    return {playUrls:[{...mediaLine(media),name:String(line.label||'解析线路')} ]};
   }

@@ -67,25 +67,39 @@ export class DylsClient extends SiteClient {
   finally{clearTimeout(timer);signal?.removeEventListener('abort',forward);}
  }
  async api(path,params={},signal,scope=''){
-  abort(signal);const started=Date.now();let response;
-  try{response=await this.request(this.buildRequest(this.site.origin,path,params),signal);abort(signal);}catch(error){if(error.name!=='AbortError'){const ms=Date.now()-started;this.recordHealth(this.site.origin,'cache',ms,false);this.recordHealth(this.site.origin,'logic',ms,false);}throw error;}
-  let data;
-  try{data=decodeDylsResponse(response,this.protocol);}catch(error){
-   if(response.status>=200&&response.status<300)throw error;
-   const ms=Date.now()-started;this.recordHealth(this.site.origin,'cache',ms,false);this.recordHealth(this.site.origin,'logic',ms,false);
-   const message='电影猎手请求失败（HTTP '+response.status+'）';
-   if([401,403].includes(response.status))throw new ServiceError(message,response.status,scope);
-   const failure=new Error(message);failure.status=response.status;throw failure;
+  abort(signal);
+  const wait=ms=>new Promise((resolve,reject)=>{const t=setTimeout(()=>{signal?.removeEventListener('abort',onAbort);resolve();},ms);const onAbort=()=>{clearTimeout(t);reject(new DOMException('请求取消','AbortError'));};if(signal?.aborted)onAbort();else signal?.addEventListener('abort',onAbort,{once:true});});
+  let lastError;
+  for(let attempt=0;attempt<2;attempt++){
+   abort(signal);const started=Date.now();let response;
+   try{response=await this.request(this.buildRequest(this.site.origin,path,params),signal);abort(signal);}catch(error){
+    if(error.name==='AbortError')throw error;
+    const ms=Date.now()-started;this.recordHealth(this.site.origin,'cache',ms,false);this.recordHealth(this.site.origin,'logic',ms,false);
+    lastError=error;if(attempt===0){await wait(350);continue;}throw error;
+   }
+   let data;
+   try{data=decodeDylsResponse(response,this.protocol);}catch(error){
+    if(response.status>=200&&response.status<300)throw error;
+    const ms=Date.now()-started;this.recordHealth(this.site.origin,'cache',ms,false);this.recordHealth(this.site.origin,'logic',ms,false);
+    const message='电影猎手请求失败（HTTP '+response.status+'）';
+    if([401,403].includes(response.status))throw new ServiceError(message,response.status,scope);
+    const failure=new Error(message);failure.status=response.status;
+    if([502,503,504].includes(response.status)&&attempt===0){lastError=failure;await wait(350);continue;}
+    throw failure;
+   }
+   const errorCode=Number(data?.errorCode||0);
+   const ms=Date.now()-started,ok=response.status>=200&&response.status<300&&!errorCode;this.recordHealth(this.site.origin,'cache',ms,ok);this.recordHealth(this.site.origin,'logic',ms,ok);
+   if(response.status<200||response.status>=300||errorCode){
+    const message=data?.msg||data?.message||'电影猎手请求失败（HTTP '+response.status+'）';
+    if([401,403].includes(response.status)||/登录|登陆|授权|会员|付费|权限/.test(message))throw new ServiceError(message,errorCode||response.status,scope);
+    const error=new Error(message);error.status=response.status;error.code=errorCode;
+    if([502,503,504].includes(response.status)&&attempt===0){lastError=error;await wait(350);continue;}
+    throw error;
+   }
+   if(!data||typeof data!=='object'||!('data'in data))throw Error('电影猎手响应缺少数据字段');
+   return data.data;
   }
-  const errorCode=Number(data?.errorCode||0);
-  const ms=Date.now()-started,ok=response.status>=200&&response.status<300&&!errorCode;this.recordHealth(this.site.origin,'cache',ms,ok);this.recordHealth(this.site.origin,'logic',ms,ok);
-  if(response.status<200||response.status>=300||errorCode){
-   const message=data?.msg||data?.message||'电影猎手请求失败（HTTP '+response.status+'）';
-   if([401,403].includes(response.status)||/登录|登陆|授权|会员|付费|权限/.test(message))throw new ServiceError(message,errorCode||response.status,scope);
-   const error=new Error(message);error.status=response.status;error.code=errorCode;throw error;
-  }
-  if(!data||typeof data!=='object'||!('data'in data))throw Error('电影猎手响应缺少数据字段');
-  return data.data;
+  throw lastError||Error('电影猎手请求失败');
  }
  async bootstrap(signal){
   const raw=await this.api('/app/config',{},signal),filters=array(raw?.movie_screen?.filter),tabs=array(raw?.index_top_nav).filter(t=>Number(t.id)>0&&validId(t.id));
@@ -145,11 +159,12 @@ export class DylsClient extends SiteClient {
  async episodes(id,line,signal){
   const rows=await this.api('/movie_addr/list',{from_code:String(line.siteId),movie_id:String(id)},signal,'line');
   if(!Array.isArray(rows))throw Error('电影猎手选集结构已变化');
-  const list=rows.map(ep=>this.normalizeEpisode(ep));line.list=list;return list;
+  const list=rows.map(ep=>this.normalizeEpisode(ep));line.list=list;line._episodesFetchedAt=Date.now();return list;
  }
  async play({vodId,siteId,episodeId},signal){
   const d=this.details.get(String(vodId))||await this.detail(vodId,signal),line=d.playSources.find(l=>String(l.siteId)===String(siteId));if(!line)throw Error('播放线路不存在');
-  const list=await this.episodes(vodId,line,signal),episode=list.find(e=>String(e.id)===String(episodeId));if(!episode)throw Error('该线路没有对应选集');
+  const fresh=Array.isArray(line.list)&&line.list.length&&line._episodesFetchedAt&&Date.now()-line._episodesFetchedAt<120000&&line.list.some(e=>String(e.id)===String(episodeId)&&e.sourceEpisode);
+  const list=fresh?line.list:await this.episodes(vodId,line,signal),episode=list.find(e=>String(e.id)===String(episodeId));if(!episode)throw Error('该线路没有对应选集');
   const raw=episode.sourceEpisode,source=line.sourceLine||{};let url=raw.parseUrl||raw.play_url;
   if(needsDylsParsing(raw,source)){
    const parsed=await this.api('/movie_addr/parse_url',{type:'play',episode_id:raw.episode_id,from_code:raw.from_code||String(siteId),play_url:raw.play_url,refresh:1},signal,'line');url=parsed?.play_url||parsed?.data?.play_url;

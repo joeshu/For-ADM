@@ -1,7 +1,8 @@
 import {orderLinesByHealth} from './player-controller.mjs';
 import {playbackURLs,safeHTTPS} from './model.mjs';
 import {ServiceError} from './site-api.mjs';
-export class MediaError extends Error {constructor(message,status=0){super(message);this.status=status;}}
+export class MediaError extends Error {constructor(message,status=0){super(message);this.status=status;this.authorizationScope='line';}}
+const isFatalServiceError=(error,client)=>error?.name==='AbortError'||Number(error?.code)===429||Number(error?.status)===429||(typeof client?.rateLimitRemainingMs==='function'&&client.rateLimitRemainingMs()>0)||(error instanceof ServiceError&&error.authorizationScope!=='line');
 const urlsFrom=data=>playbackURLs({playUrls:Array.isArray(data)?data:data?.playUrls||data?.urls||[]}).concat(data?.url?playbackURLs({playUrls:[data]}):[]);
 export function mediaHeaders(client,entry={}){
  const headers={...(entry.referrerPolicy==='no-referrer'?{}:{Referer:client.site.origin+'/'}),...entry.headers};
@@ -39,7 +40,7 @@ export async function resolveFirstCandidate(client,detail,lineIndex,episodeIndex
    const urls=await resolvePlayback(client,detail.id,line,line.list[at],signal);
    if(!urls.length)continue;
    return {lineIndex:index,episodeIndex:at,episode:line.list[at],urls,switched:index!==lineIndex};
-  }catch(error){if(error.name==='AbortError'||error instanceof ServiceError)throw error;last=error;}
+  }catch(error){if(isFatalServiceError(error,client))throw error;last=error;}
  }
  throw new MediaError('暂未找到可用的同集线路。'+(last?.message||'请稍后重试或手动切换线路。'));
 }
@@ -177,7 +178,7 @@ export async function resolvePlayableEpisode(client,detail,lineIndex,episodeInde
     const t0=Date.now();
     const outcomes=await Promise.all(targets.map(entry=>verifyMedia(client,entry.url,signal,entry.headers,entry.referrerPolicy).then(meta=>({entry,meta,error:null}),error=>({entry,meta:null,error}))));
     for(const {entry,meta,error} of outcomes){
-     if(error){if(error.name==='AbortError')throw error;if(error instanceof ServiceError)throw error;last=error;if(error.certificate){try{badHosts.add(new URL(entry.url).host);}catch{}}if([403,404,410].includes(error.status))expired=true;continue;}
+     if(error){if(isFatalServiceError(error,client))throw error;last=error;if(error.certificate){try{badHosts.add(new URL(entry.url).host);}catch{}}if([403,404,410].includes(error.status))expired=true;continue;}
      if(!checked.length){latencyMs=Math.max(1,Date.now()-t0);qualityLabel=meta?.qualityLabel||'';bandwidth=meta?.bandwidth||0;}
      entry.verifiedMeta={qualityLabel:meta?.qualityLabel||'',bandwidth:meta?.bandwidth||0,warmPlaylists:meta?.warmPlaylists||[]};
      checked.push(entry);
@@ -186,7 +187,7 @@ export async function resolvePlayableEpisode(client,detail,lineIndex,episodeInde
    await inspect(urls);
    if(!checked.length&&expired&&(episode.open||reuseInitial)){urls=await resolvePlayback(client,detail.id,line,episode,signal,{refresh:true});await inspect(urls);}
    if(checked.length){if(!line.preview)client.preferredPlaybackSiteId=line.siteId;return {lineIndex:index,episodeIndex:at,episode,urls:[...checked,...urls.filter(x=>!checked.some(y=>y.url===x.url))],switched:index!==lineIndex,latencyMs,qualityLabel,bandwidth};}
-  }catch(error){if(error.name==='AbortError'||error instanceof ServiceError)throw error;last=error;}
+  }catch(error){if(isFatalServiceError(error,client))throw error;last=error;}
  }
  throw new MediaError('暂未找到可用的同集线路。'+(last?.message||'请稍后重试或手动切换线路。'));
 }

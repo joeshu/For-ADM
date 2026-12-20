@@ -13,6 +13,13 @@ const cookieFrom=response=>{const text=String(header(response,'set-cookie')||'')
 const safeParams=params=>Object.fromEntries(Object.entries(params||{}).filter(([k,v])=>QUERY_KEYS.has(k)&&['string','number','boolean'].includes(typeof v)&&String(v).length<=8192&&!/[\r\n]/.test(String(v))));
 const lineKey=line=>String(line.playback_source_id||line.id||line.provider_id||'');
 const directLine=line=>line&&Number(line.minimum_user_level||0)<=0&&!line.resolve_required&&line.resolved!==false&&line.resolve_mode!=='parse'&&line.url_kind!=='resolve_ticket'&&safeHTTPS(line.url);
+function soujuLineOrder(a,b){
+ const selected=Number(!!b?.selected)-Number(!!a?.selected);if(selected)return selected;
+ const priority=Number(!!b?.default_priority)-Number(!!a?.default_priority);if(priority)return priority;
+ const weight=Number(b?.preference_weight||0)-Number(a?.preference_weight||0);if(weight)return weight;
+ const isM3U8=line=>String(line?.url_kind||'').toLowerCase()==='m3u8'||/\.m3u8(?:$|\?)/i.test(String(line?.url||''));
+ return Number(isM3U8(b))-Number(isM3U8(a));
+}
 const mediaLine=line=>{
  const headers={};for(const [key,value]of Object.entries(line.headers||{}))if(typeof value==='string'&&/^[A-Za-z0-9-]+$/.test(key)&&!/[\r\n]/.test(value)&&!['cookie','authorization','host','content-length','connection'].includes(key.toLowerCase()))headers[key]=value;
  if(typeof line.userAgent==='string'&&!/[\r\n]/.test(line.userAgent))headers['User-Agent']=line.userAgent;
@@ -39,17 +46,36 @@ export class SoujuClient extends SiteClient {
  }
  async raw(path,body,cookie,signal){
   abortIf(signal);if(!/^\/v1\//.test(path)||/[\r\n#]/.test(path)||path.length>16000)throw Error('无效搜剧AI接口');
-  if(Date.now()<this.cooldownUntil)throw new ServiceError('搜剧AI请求过于频繁，请稍后重试',429);
+  if(Date.now()<this.cooldownUntil)throw new ServiceError('搜剧AI请求过于频繁，请稍后重试',429,'account');
   if(!this.protocol.signingKey)throw Error('搜剧AI接口配置缺失，请更新 App');
-  const method=body===undefined?'GET':'POST',timestamp=String(Date.now()),nonce=C().lib.WordArray.random(16).toString(),signature=C().HmacSHA256(method+'\n'+path+'\n'+timestamp+'\n'+nonce,this.protocol.signingKey).toString();
-  const headers={Accept:'application/json','Content-Type':'application/json',Origin:this.site.origin,Referer:this.site.origin+'/','x-ai-movie-timestamp':timestamp,'x-ai-movie-nonce':nonce,'x-ai-movie-signature':signature};if(cookie)headers.Cookie=cookie;
-  const started=Date.now();let response;try{response=await this.network({url:this.site.origin+path,method,headers,...body===undefined?{}:{body:JSON.stringify(body)}},signal);}catch(err){if(err.name!=='AbortError'){const ms=Date.now()-started;this.recordHealth(this.site.origin,'cache',ms,false);this.recordHealth(this.site.origin,'logic',ms,false);}throw err;}const data=decode(response);const elapsed=Date.now()-started,ok=response.status>=200&&response.status<300&&!data?.error;this.recordHealth(this.site.origin,'cache',elapsed,ok);this.recordHealth(this.site.origin,'logic',elapsed,ok);
-  if(response.status<200||response.status>=300||data?.error){
-   const status=Number(response.status),code=String(data?.error?.code||data?.code||''),denial=[401,402,403,429].includes(status);if(status===429)this.cooldownUntil=Date.now()+30000;
-   const message=status===429?'搜剧AI请求过于频繁，请稍后重试':status===402?'此线路的原站额度不足':status===403?'原站暂未开放此资源或账号权限不足':status===401&&/signature/i.test(code)?'搜剧AI请求协议已更新，请更新 App':status===401?'搜剧AI访客会话已失效':'搜剧AI接口返回 HTTP '+status;
-   const error=denial?new ServiceError(message,status):Error(message);Object.assign(error,{status,apiCode:code});throw error;
+  const method=body===undefined?'GET':'POST',canRetry=method==='GET';
+  const wait=ms=>new Promise((resolve,reject)=>{const t=setTimeout(()=>{signal?.removeEventListener('abort',onAbort);resolve();},ms);const onAbort=()=>{clearTimeout(t);reject(new DOMException('请求取消','AbortError'));};if(signal?.aborted)onAbort();else signal?.addEventListener('abort',onAbort,{once:true});});
+  let lastError;
+  for(let attempt=0;attempt<(canRetry?2:1);attempt++){
+   abortIf(signal);
+   const timestamp=String(Date.now()),nonce=C().lib.WordArray.random(16).toString(),signature=C().HmacSHA256(method+'\n'+path+'\n'+timestamp+'\n'+nonce,this.protocol.signingKey).toString();
+   const headers={Accept:'application/json','Content-Type':'application/json',Origin:this.site.origin,Referer:this.site.origin+'/','x-ai-movie-timestamp':timestamp,'x-ai-movie-nonce':nonce,'x-ai-movie-signature':signature};if(cookie)headers.Cookie=cookie;
+   const started=Date.now();let response;
+   try{response=await this.network({url:this.site.origin+path,method,headers,...body===undefined?{}:{body:JSON.stringify(body)}},signal);}catch(err){
+    if(err.name==='AbortError')throw err;
+    const ms=Date.now()-started;this.recordHealth(this.site.origin,'cache',ms,false);this.recordHealth(this.site.origin,'logic',ms,false);
+    lastError=err;if(canRetry&&attempt===0){await wait(350);continue;}throw err;
+   }
+   const status=Number(response.status);
+   if(canRetry&&attempt===0&&[502,503,504].includes(status)){
+    const elapsed=Date.now()-started;this.recordHealth(this.site.origin,'cache',elapsed,false,Object.assign(Error('HTTP '+status),{code:status}));this.recordHealth(this.site.origin,'logic',elapsed,false,Object.assign(Error('HTTP '+status),{code:status}));
+    lastError=Error('搜剧AI接口返回 HTTP '+status);await wait(350);continue;
+   }
+   const data=decode(response);const elapsed=Date.now()-started,ok=status>=200&&status<300&&!data?.error;this.recordHealth(this.site.origin,'cache',elapsed,ok);this.recordHealth(this.site.origin,'logic',elapsed,ok);
+   if(status<200||status>=300||data?.error){
+    const code=String(data?.error?.code||data?.code||''),denial=[401,402,403,429].includes(status);if(status===429)this.cooldownUntil=Date.now()+30000;
+    const scope=status===401&&/signature/i.test(code)?'account':status===402?'line':status===403?(/^\/v1\/playback\//.test(path)?'line':'account'):status===429?'account':'';
+    const message=status===429?'搜剧AI请求过于频繁，请稍后重试':status===402?'此线路的原站额度不足':status===403?'原站暂未开放此资源或账号权限不足':status===401&&/signature/i.test(code)?'搜剧AI请求协议已更新，请更新 App':status===401?'搜剧AI访客会话已失效':'搜剧AI接口返回 HTTP '+status;
+    const error=denial?new ServiceError(message,status,scope):Error(message);Object.assign(error,{status,apiCode:code});throw error;
+   }
+   return {data,response};
   }
-  return {data,response};
+  throw lastError||Error('搜剧AI请求失败');
  }
  async restoreGuest(){
   if(!this.sessionLoad)this.sessionLoad=(async()=>{if(!this.vault)return;try{const value=await this.vault.get(this.site.id);if(value?.schema===2&&/^ai_movie_session=[^\s;,]+$/.test(value.cookie||'')&&Number(value.expiresAt)>Date.now()+60000)this.session=value;}catch{}})();
@@ -139,7 +165,7 @@ export class SoujuClient extends SiteClient {
  }
  async detail(id,signal){
   await this.bootstrap(signal);const raw=this.rawID(id),data=await this.api('/v1/catalog/'+raw,signal);if(data.id!==raw)throw Error('搜剧AI影片详情不匹配');const episodes=await this.allEpisodes(raw,signal),kind=KINDS.find(k=>k[0]===data.content_kind),encoded=this.id(raw);
-  const lines=episodes.length?await this.resolve(raw,episodes[0],signal):[],direct=lines.filter(directLine),unique=[...new Map(direct.map(l=>[lineKey(l),l])).values()];
+  const lines=episodes.length?await this.resolve(raw,episodes[0],signal):[],direct=lines.filter(directLine).sort(soujuLineOrder),unique=[...new Map(direct.map(l=>[lineKey(l),l])).values()];
   const playSources=episodes.length?[{siteId:'auto',name:'智能直连',total:episodes.length,list:episodes},...unique.map(line=>({siteId:lineKey(line),name:mediaLine(line).name,total:episodes.length,list:episodes}))]:[];
   const seasons=(data.variants||data.seasons||[]).filter(v=>safeID(v.id)&&v.has_playback!==false).map(v=>({id:this.id(v.id),title:String(v.season_label||v.title||'其他季'),selected:v.id===raw}));
   const out={id:encoded,title:String(data.title||''),imageURL:safeImageURL(data.poster_url,this.site.origin),year:data.year,area:data.area?[{name:String(data.area)}]:[],language:data.language?[{name:String(data.language)}]:[],channelId:kind?.[1]||0,channelName:kind?.[2]||'影片',isAdult:false,summary:String(data.description||''),actors:names(data.actors),directors:names(data.directors),labels:names(data.genres),bottomLabel:String(data.remarks||''),playSources,seasons};
@@ -148,7 +174,7 @@ export class SoujuClient extends SiteClient {
  async episodes(id,line,signal){const d=this.details.get(String(id))||await this.detail(id,signal);return d.playSources.find(x=>x.siteId===line.siteId)?.list||[];}
  async play({vodId,siteId,episodeId},signal){
   const detail=this.details.get(String(vodId))||await this.detail(vodId,signal),source=detail.playSources.find(s=>s.siteId===siteId),episode=source?.list.find(e=>e.id===episodeId);if(!episode)throw Error('此线路未找到所选集');
-  const lines=(await this.resolve(this.rawID(vodId),episode,signal)).filter(directLine),chosen=siteId==='auto'?lines:lines.filter(l=>lineKey(l)===siteId);if(!chosen.length)throw Error('此集暂未提供当前直连线路，请切换同集的其他线路');
+  const lines=(await this.resolve(this.rawID(vodId),episode,signal)).filter(directLine).sort(soujuLineOrder),chosen=siteId==='auto'?lines:lines.filter(l=>lineKey(l)===siteId);if(!chosen.length)throw Error('此集暂未提供当前直连线路，请切换同集的其他线路');
   const unique=new Map();for(const line of chosen)if(!unique.has(line.url))unique.set(line.url,mediaLine(line));return {playUrls:[...unique.values()]};
  }
  async anonymous(){await this.ensureSession();return {guest:true};}

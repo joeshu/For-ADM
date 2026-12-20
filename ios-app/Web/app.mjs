@@ -333,6 +333,46 @@ const SITE_FEATURES = {
  kanju:{tag:'聚合解析 · 智能冗余直连',protocol:'HMAC 签名鉴权 · 双通道解析'}
 };
 
+const BACKEND_GROUPS={kkapp:'kk',ncat:'kk',happ:'kk',yqk:'yqk',qntv:'yqk',dyls:'dyls',souju:'souju',kanju:'kanju'};
+const BACKEND_FALLBACK_ORDER={kk:['yqk','kanju','souju','dyls'],yqk:['kkapp','kanju','souju','dyls'],dyls:['kkapp','yqk','kanju','souju'],souju:['kkapp','yqk','kanju','dyls'],kanju:['kkapp','yqk','souju','dyls']};
+function recommendedFallbackSite(currentId=state.site){
+ const currentGroup=BACKEND_GROUPS[currentId]||currentId;
+ const healthy=sites.filter(s=>s.id!==currentId&&BACKEND_GROUPS[s.id]!==currentGroup&&state.siteHealth?.[s.id]?.ok).sort((a,b)=>(state.siteHealth[a.id].ms||9999)-(state.siteHealth[b.id].ms||9999));
+ if(healthy.length){const target=healthy[0];return {id:target.id,name:target.name,ms:state.siteHealth[target.id].ms||0};}
+ const order=BACKEND_FALLBACK_ORDER[currentGroup]||[];
+ for(const id of order){const target=sites.find(s=>s.id===id);if(target)return {id:target.id,name:target.name,ms:0};}
+ const anyOther=sites.find(s=>s.id!==currentId&&BACKEND_GROUPS[s.id]!==currentGroup)||sites.find(s=>s.id!==currentId);
+ return anyOther?{id:anyOther.id,name:anyOther.name,ms:0}:null;
+}
+function switchSite(id){
+ if(!sites.some(item=>item.id===id))return;
+ if(id===state.site&&!state.error){render();return;}
+ cacheView();saveProgress($('#video')?.currentTime);const {signal,epoch}=cancel();
+ if(native.native()&&nativeSession&&!nativeSession.kind){native.controlPlayer('stop');nativeSession=null;}
+ localStorage.setItem('sanyuan:channel:'+state.site,String(state.channel));
+ state.site=id;state.channel=Number(localStorage.getItem('sanyuan:channel:'+id)||1);
+ state.discoverTab=0;state.heroIndex=0;state.discoverGroups=[];state.discoverSections=[];state.discoverItems=[];state.discoverNext='';
+ state.collectionStack=[];state.next='page=1';restoreFilters();localStorage.setItem('sanyuan:site',id);
+ state.detail=null;state.playURLs=[];state.episode=null;state.authError='';state.error='';state.playError='';state.playStatus='';state.playLoading=false;
+ if(state.page==='detail'||state.page==='collection'){state.page='home';state.collection=null;state.collectionGroups=[];}
+ state.sections=[];state.items=[];state.loading=false;
+ if(state.page==='discover')loadDiscovery();
+ else if(['me','saved','settings','diagnostics','live'].includes(state.page)){
+  render();toast('已切换片源：'+site().name);
+  const c=client();
+  if(!c.config){
+   void c.bootstrap(signal).then(()=>{if(epoch===state.epoch){state.siteHealth[id]={ok:true,ms:state.siteHealth[id]?.ms||0,status:'握手正常',timestamp:Date.now()};write('siteHealth',state.siteHealth);render();}}).catch(err=>{
+    if(err?.name==='AbortError'||epoch!==state.epoch)return;
+    state.siteHealth[id]={ok:false,ms:0,status:String(err?.message||'连接失败').slice(0,32),timestamp:Date.now()};write('siteHealth',state.siteHealth);render();
+   });
+  }
+ }else if(state.page==='search'){
+  if(state.query)load();
+  else{state.page='browse';load();}
+ }else if(!client().config||!restoreView())load();
+ else render();
+}
+
 async function probeSite(siteObj,{timeout=6000}={}){
  const c=clients.get(siteObj.id);if(!c)return {ok:false,ms:0,status:'未注册'};
  const start=Date.now(),ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),timeout);
@@ -386,14 +426,23 @@ function setPreferredAPIOrigin(c,kind,url){
 }
 async function probeConfiguredLines(c){
  if(!c.config)await c.bootstrap();
+ const probed=new Map();
  for(const kind of ['cache','logic']){
   await Promise.all(apiOriginOptions(c,kind).map(async url=>{
-   const start=Date.now(),ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),6000);
-   try{
-    const response=await native.request({url:url.replace(/\/$/,'')+'/heartbeat.check',method:'GET',headers:{},signal:ctrl.signal});
-    const status=Number(response?.status),reachable=status>=100&&status<=599;c.recordHealth(url,kind,Date.now()-start,reachable,reachable?null:Object.assign(Error('未收到 HTTP 响应'),{code:status||-1004}));
-   }catch(error){c.recordHealth(url,kind,Date.now()-start,false,error);}
-   finally{clearTimeout(timer);}
+   const key=url.replace(/\/$/,'');
+   if(!probed.has(key)){
+    probed.set(key,(async()=>{
+     const start=Date.now(),ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),6000);
+     try{
+      const response=await native.request({url:key+'/heartbeat.check',method:'GET',headers:{},signal:ctrl.signal});
+      const status=Number(response?.status),reachable=status>=100&&status<=599;
+      return {ms:Date.now()-start,reachable,error:reachable?null:Object.assign(Error('未收到 HTTP 响应'),{code:status||-1004})};
+     }catch(error){return {ms:Date.now()-start,reachable:false,error};}
+     finally{clearTimeout(timer);}
+    })());
+   }
+   const outcome=await probed.get(key);
+   c.recordHealth(url,kind,outcome.ms,outcome.reachable,outcome.error);
   }));
  }
  if(!site().provider&&typeof c.probeBootstrapOrigin==='function'){
@@ -703,7 +752,7 @@ function render(options={}){
  else if(state.page==='live')pageRoot.innerHTML=native.native()?'<div id="native-player-slot" class="native-live-anchor"></div>':`<div class="shell live-shell-root">${livePage()}</div>`;
  else pageRoot.innerHTML=`<div class="shell">${header()}<main class="content">${state.page==='home'?home():state.page==='me'?me():state.page==='games'?notice('游戏频道暂未接入','当前版本连接的是影视点播片库，暂时没有游戏数据源。','',''):state.page==='saved'?saved():state.page==='settings'?settings():state.page==='diagnostics'?diagnosticsView():browse()}<div class="footer">SANYUAN · 让好故事继续</div></main></div>`;
  syncNav();if(native.native()){native.syncPage(nativePageSnapshot());if(state.page==='live')native.syncLive(nativeLiveSnapshot(),{fast:options.liveFast===true});}for(const row of pageRoot.querySelectorAll('[data-shelf]'))row.scrollLeft=shelfOffsets.get(row.dataset.shelf)||0;for(const row of pageRoot.querySelectorAll('[data-live-scroll]'))row.scrollLeft=liveScrollOffsets.get(row.dataset.liveScroll)||0;wireVideo();
- requestAnimationFrame(()=>{syncNativePlayer();for(const row of pageRoot.querySelectorAll('.filter-options,.route-grid,.timeline-months,.timeline-years,.discover-sources,.saved-source-filters')){const active=row.querySelector('.active');if(active)row.scrollLeft+=active.getBoundingClientRect().left-row.getBoundingClientRect().left-(row.clientWidth-active.clientWidth)/2;}});
+ requestAnimationFrame(()=>{syncNativePlayer();for(const row of pageRoot.querySelectorAll('.sources,.filter-options,.route-grid,.timeline-months,.timeline-years,.discover-sources,.saved-source-filters')){const active=row.querySelector('.active');if(active)row.scrollLeft+=active.getBoundingClientRect().left-row.getBoundingClientRect().left-(row.clientWidth-active.clientWidth)/2;}});
  stopImages=native.native()?()=>{}:loadVisibleImages(pageRoot,new Map(state.imageMap),options=>native.request(options),site().origin+'/');
 }
 function cancel(){cancelEpisodePrefetch();controller?.abort();controller=new AbortController();state.epoch++;return {signal:controller.signal,epoch:state.epoch};}
@@ -783,7 +832,7 @@ function diagnosticsView(){
  return `<div class="content diagnostics-content"><div class="detailtop"><button class="iconbutton" data-act="page" data-id="me" aria-label="返回我的">‹</button><span class="detailtop-title">播放诊断</span></div><p class="caption">最近 20 条播放事件，仅保存在本机；复制后可发给开发者定位问题。</p><div class="diagnostics-actions"><button type="button" class="secondary" data-act="diagnostics-copy">📋 复制诊断日志</button><button type="button" class="secondary" data-act="diagnostics-clear">清空记录</button></div>${rows?`<ul class="diagnostics-list">${rows}</ul>`:'<p class="caption">暂无播放记录，播放一次视频后这里会显示事件时间线。</p>'}</div>`;
 }
 function nativePageSnapshot(){
- const source=state.site,detailData=state.detail,origin=site()?.origin||'',posterReferer=/^https:\/\//i.test(origin)?new URL(origin).origin+'/':'',posterKeysBySite=Object.fromEntries(sites.filter(item=>Array.isArray(item.assetKeys)&&item.assetKeys.length).map(item=>[item.id,item.assetKeys])),base={page:state.page,theme:state.theme,site:source,siteName:site().name,posterReferer,posterKeysBySite,sites:sites.map(item=>({id:item.id,name:item.name})),loading:state.loading,error:state.error||'',columns:state.columns,adultEnabled:state.adultEnabled,query:state.query,clearConfirm:nativeClearConfirm,playbackRate:state.playbackRate,playerMuted:state.playerMuted,sleepTimerMode:state.sleepTimerMode,sleepTimerEndAt:state.sleepTimerEndAt||0,siteHealth:state.siteHealth};
+ const source=state.site,detailData=state.detail,origin=site()?.origin||'',posterReferer=/^https:\/\//i.test(origin)?new URL(origin).origin+'/':'',posterKeysBySite=Object.fromEntries(sites.filter(item=>Array.isArray(item.assetKeys)&&item.assetKeys.length).map(item=>[item.id,item.assetKeys])),recommendedSite=state.error?recommendedFallbackSite(source):null,base={page:state.page,theme:state.theme,site:source,siteName:site().name,channel:state.channel,posterReferer,posterKeysBySite,sites:sites.map(item=>({id:item.id,name:item.name})),loading:state.loading,error:state.error||'',...(recommendedSite?{recommendedSite}:{}),columns:state.columns,adultEnabled:state.adultEnabled,query:state.query,clearConfirm:nativeClearConfirm,playbackRate:state.playbackRate,playerMuted:state.playerMuted,sleepTimerMode:state.sleepTimerMode,sleepTimerEndAt:state.sleepTimerEndAt||0,siteHealth:state.siteHealth};
  if(state.page==='home'){
   const picks=homePicks(),hero=picks[state.heroIndex%Math.max(1,picks.length)];
   const recent=validSavedRows('history').filter(row=>row.siteId===source&&(state.adultEnabled||!(row.movie.isAdult||Number(row.movie.channelId)===5))).sort((a,b)=>b.updated-a.updated).slice(0,8).map(row=>nativeMovieCard(row.movie,row.siteId,row.episodeTitle));
@@ -980,7 +1029,9 @@ async function authorizeRecoveryAttempt(session,recovery,crossLine){
 async function recoverPlayback(session,reason=''){
  const key=sessionKey(session),recovery=state.playRecovery,reasonObject=reason&&typeof reason==='object'?reason:null,message=String(reasonObject?reasonObject.message||'':reason||''),reasonAuthorization=authorizationFailure(reason);
  if(state.page!=='detail'||state.site!==session.siteId||String(state.detail?.id)!==session.movie.id||state.episode?.id!==session.episodeId||!recovery||recovery.key!==key||recovery.running)return;
- if(reasonAuthorization){state.playError='原站返回了权限或账号限制，请按原站提示处理。';render();return;}
+ if(reasonAuthorization){state.playLoading=false;state.playError='原站返回了权限或账号限制，请按原站提示处理。';render();return;}
+ const cooldownMs=typeof client().rateLimitRemainingMs==='function'?client().rateLimitRemainingMs():0;
+ if(cooldownMs>0||Number(reasonObject?.code)===429||Number(reasonObject?.status)===429){state.playLoading=false;state.playError=`原站请求过于频繁，请约 ${Math.max(1,Math.ceil(cooldownMs/1000)||30)} 秒后重试，或点击“搜同名”切换其他片源。`;render();recordDiag('failed',state.playError);return;}
  // 恢复总时限：同一集从第一次失败起 90 秒内没播起来就停手报错。
  // 15 条线路每条都验一遍 + 原生 15 秒宽限 + 软解 10 秒，跑满要
  // 好几分钟，用户看到的只是无尽转圈；时限一到直接给明确结论。
@@ -1011,9 +1062,13 @@ async function recoverPlayback(session,reason=''){
   if(lastAuthorization)break;
  }
  if(lastAuthorization){if(stillCurrent()){recovery.running=false;state.playLoading=false;state.playError='原站返回了权限或账号限制，请按原站提示处理。';render();}return;}
- const detail=state.detail,requested=state.episode,lines=detail?.playSources||[],order=orderLinesByHealth(lines,-1,client().preferredPlaybackSiteId,state.lineHealth,state.site);
+ const detail=state.detail,requested=state.episode,lines=detail?.playSources||[];
+ if(lines.length<=1&&state.playURLs.length<=1){
+  if(!stillCurrent())return;recovery.running=false;state.playLoading=false;state.playError='当前线路已中断，该线路没有备用地址，且影片暂无其他同集线路。可稍后重试，或点击“搜同名”切换其他片源。'+(lastError?' '+lastError:'');render();recordDiag('failed',lastError||'单片单线无法自动换线');return;
+ }
+ const order=orderLinesByHealth(lines,-1,client().preferredPlaybackSiteId,state.lineHealth,state.site);
  let lineTries=0;let unverifiedTimeline=false;
- for(const target of order){if(recovery.triedLines.has(target)||recovery.failedLines.has(target)||lines[target]?.preview===true)continue;recovery.triedLines.add(target);const line=lines[target];try{if(!Array.isArray(line.list)||!line.list.length||line.list.length<Number(line.total||0)){const list=await client().episodes(detail.id,line,controller?.signal);if(Array.isArray(list)&&list.length)line.list=list;}if(!stillCurrent())return;const at=matchingEpisode(requested,line.list||[],{singleMovie:Number(detail.channelId)===1&&lines[state.line]?.list?.length===1,singleEpisodeSource:lines[state.line]?.list?.length===1});if(at<0)continue;if(!samePlaybackTimeline(requested,line.list[at])){unverifiedTimeline=true;continue;}if(!(await authorizeRecoveryAttempt(session,recovery,true))){lastError='自动跨线次数已达上限';break;}lineTries++;state.line=target;state.episodePage=Math.floor(at/20);state.playError='正在切换到另一条同集线路…';state.playStatus='正在试第 '+lineTries+' 条线路…';state.playLoading=true;state.playLoadingText=state.playStatus;render();recordDiag('switch','切换到'+(line.name||('线路 '+(target+1))));toast('已确认同一集的时间轴，正在尝试备用线路');recovery.running=false;await playEpisode(at,{automatic:true});return;}catch(error){if(error.name==='AbortError'){recovery.running=false;return;}lastError=error.message;lastAuthorization=authorizationFailure(error);if(lastAuthorization)break;}}
+ for(const target of order){if(recovery.triedLines.has(target)||recovery.failedLines.has(target)||lines[target]?.preview===true)continue;const rem=typeof client().rateLimitRemainingMs==='function'?client().rateLimitRemainingMs():0;if(rem>0){lastError=`原站请求过于频繁，请约 ${Math.max(1,Math.ceil(rem/1000))} 秒后重试`;break;}recovery.triedLines.add(target);const line=lines[target];try{if(!Array.isArray(line.list)||!line.list.length||line.list.length<Number(line.total||0)){const list=await client().episodes(detail.id,line,controller?.signal);if(Array.isArray(list)&&list.length)line.list=list;}if(!stillCurrent())return;const at=matchingEpisode(requested,line.list||[],{singleMovie:Number(detail.channelId)===1&&lines[state.line]?.list?.length===1,singleEpisodeSource:lines[state.line]?.list?.length===1});if(at<0)continue;if(!samePlaybackTimeline(requested,line.list[at])){unverifiedTimeline=true;continue;}if(!(await authorizeRecoveryAttempt(session,recovery,true))){lastError='自动跨线次数已达上限';break;}lineTries++;state.line=target;state.episodePage=Math.floor(at/20);state.playError='正在切换到另一条同集线路…';state.playStatus='正在试第 '+lineTries+' 条线路…';state.playLoading=true;state.playLoadingText=state.playStatus;render();recordDiag('switch','切换到'+(line.name||('线路 '+(target+1))));toast('已确认同一集的时间轴，正在尝试备用线路');recovery.running=false;await playEpisode(at,{automatic:true});return;}catch(error){if(error.name==='AbortError'){recovery.running=false;return;}lastError=error.message;lastAuthorization=authorizationFailure(error);if(lastAuthorization||Number(error?.code)===429||Number(error?.status)===429)break;}}
  if(!stillCurrent())return;recovery.running=false;state.playLoading=false;state.playError='当前线路已中断，'+(state.playURLs.length>1?'已尝试同线备用地址。':'该线路没有备用地址。')+(unverifiedTimeline?'其他线路无法确认与当前集使用同一时间轴，请手动切换线路并选集。':'已停止自动恢复，请稍后重试或手动换线。')+(lastError&&!lastAuthorization?' '+lastError:'');render();recordDiag('failed',lastError||'自动恢复完成');
 }
 async function choosePlayLine(index){
@@ -1220,7 +1275,7 @@ window.addEventListener('keydown',e=>{
  else if(e.key==='ArrowDown'&&video){e.preventDefault();video.volume=Math.max(0,Math.round((video.volume-0.1)*10)/10);showPlayerHUD(`🔉 音量 ${Math.round(video.volume*100)}%`);}
  else if((e.key==='n'||e.key==='N')){const list=state.detail?.playSources?.[state.line]?.list||[],idx=list.findIndex(x=>x.id===state.episode?.id);if(idx>=0&&idx<list.length-1){e.preventDefault();playEpisode(idx+1);}}
 });
-root.addEventListener('click',async event=>{const button=event.target.closest('[data-act]');if(!button)return;const {act,id}=button.dataset;try{if(act==='source'){if(!sites.some(item=>item.id===id))return;cacheView();saveProgress($('#video')?.currentTime);cancel();localStorage.setItem('sanyuan:channel:'+state.site,String(state.channel));state.site=id;state.channel=Number(localStorage.getItem('sanyuan:channel:'+id)||1);state.discoverTab=0;state.heroIndex=0;state.collectionStack=[];restoreFilters();localStorage.setItem('sanyuan:site',id);state.detail=null;state.playURLs=[];state.episode=null;state.authError='';if(state.page==='detail')state.page='home';state.sections=[];state.items=[];state.loading=false;if(state.page==='discover')loadDiscovery();else if(!client().config||!restoreView())load();else render();}
+root.addEventListener('click',async event=>{const button=event.target.closest('[data-act]');if(!button)return;const {act,id}=button.dataset;try{if(act==='source'){switchSite(id);}
 else if(act==='page'||act==='account'){if(act==='page'&&!['home','discover','browse','live','me','saved','settings','diagnostics'].includes(id))return;if(activeRenderKey)pageScrollCache.set(activeRenderKey,window.scrollY);cacheView();if(id==='live'&&state.page!=='live')state.liveReturn={page:state.page,scrollY:window.scrollY};if(state.page==='live'&&id!=='live'){native.closeLive();state.liveGuideController?.abort();state.liveGuideController=null;state.liveEPGLoading=false;if(state.liveActive){state.liveResume=true;state.liveActive=false;}}cancel();state.page=act==='account'?'me':id;if(act==='account')state.meTab='settings';state.error='';state.loading=false;window.scrollTo(0,0);if(state.page==='discover')loadDiscovery();else if(['home','browse'].includes(state.page)){if(!client().config||!restoreView())load();else render();}else{render();if(state.page==='live'){native.openLive();liveCacheReady.then(()=>{if(state.page!=='live')return;if(state.liveChannels.length)render();else if(!state.liveCacheFound&&!state.liveInitialAttempted)loadLivePlaylist();});if(state.liveResume&&liveChannel()){state.liveResume=false;state.liveTriedURLs.clear();playLiveVariant(state.liveVariantIndex);}}}}
 else if(act==='live-back'){if(state.liveActive){state.liveResume=true;state.liveActive=false;}native.closeLive();state.liveSheet='';state.liveGuideController?.abort();state.liveGuideController=null;state.liveEPGLoading=false;const previous=state.liveReturn||{page:'home',scrollY:0};state.liveReturn=null;state.page=previous.page;render();requestAnimationFrame(()=>window.scrollTo({top:previous.scrollY||0,behavior:'instant'}));}
 else if(act==='live-import-open'){state.liveImportOpen=!state.liveImportOpen;render();}
@@ -1353,7 +1408,8 @@ else if(act==='play-source'){
  saveProgress($('#video')?.currentTime);state.line=target;state.episodePage=0;state.playURLs=[];state.episode=null;state.loading=true;state.playError='';state.error='';render();
  try{
   await loadEpisodes(signal);if(epoch!==state.epoch||selectionID!==playSelectionSerial)return;
-  const list=state.detail?.playSources?.[target]?.list||[];let at=requested?matchingEpisode(requested,list,{singleMovie:Number(state.detail?.channelId)===1&&oldLine?.list?.length===1,singleEpisodeSource:oldLine?.list?.length===1}):-1;
+  const targetLine=state.detail?.playSources?.[target];if(targetLine&&!targetLine.preview)client().preferredPlaybackSiteId=targetLine.siteId;
+  const list=targetLine?.list||[];let at=requested?matchingEpisode(requested,list,{singleMovie:Number(state.detail?.channelId)===1&&oldLine?.list?.length===1,singleEpisodeSource:oldLine?.list?.length===1}):-1;
   if(requested&&at>=0&&!samePlaybackTimeline(requested,list[at]))at=-1;
   state.loading=false;
   if(requested&&at>=0){await playEpisode(at);return;}

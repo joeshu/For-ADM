@@ -46,9 +46,10 @@ export class SiteClient {
   constructor(site,transport,storage=globalThis.localStorage){
     this.site=site;this.transport=transport;this.storage=storage;this.key='sanyuan:'+site.id+':';this.bootstrapOriginKey=this.key+'bootstrapOrigin';
     this.device=read(storage,this.key+'device',null)||{id:globalThis.crypto?.randomUUID?.()||'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const n=Math.random()*16|0;return(c==='x'?n:(n&3|8)).toString(16);}),created:Date.now()};
-    storage.setItem(this.key+'device',JSON.stringify(this.device));this.user=null;this.sessionLoaded=false;this.sessionKind="none";this.guestPending=null;this.vault=globalThis.NativeTransport?.vault;this.config=null;this.health=[];this.preferred={};
+    storage.setItem(this.key+'device',JSON.stringify(this.device));this.user=null;this.sessionLoaded=false;this.sessionKind="none";this.guestPending=null;this.vault=globalThis.NativeTransport?.vault;this.config=null;this.health=[];this.preferred={};this.badOrigins=new Map();this.cooldownUntil=0;
     for(const kind of ['cache','logic']){const saved=storage.getItem(this.key+'apiOrigin:'+kind);if(saved)this.preferred[kind]=saved;}
   }
+  rateLimitRemainingMs(){return Math.max(0,(Number(this.cooldownUntil)||0)-Date.now());}
   buildRequest(base,path,params={},method='get'){
     const site=this.site,user=this.user,timestamp=Date.now(),get=method.toLowerCase()==='get';
     const data=get?{os:'webapp',appId:site.appId,userLevel:String(user?.level||0),...params}:params;
@@ -154,16 +155,32 @@ export class SiteClient {
   async request(path,params={},kind='cache',signal,method='get'){
     if(!this.config)await this.bootstrap(signal);
     const configured=this.apiOrigins(kind),persisted=this.storage.getItem(this.key+'apiOrigin:'+kind);
-    const bases=[...new Set([this.preferred[kind],persisted,...configured].filter(base=>configured.includes(base)))];
+    const ordered=[...new Set([this.preferred[kind],persisted,...configured].filter(base=>configured.includes(base)))];
+    const now=Date.now(),healthy=ordered.filter(base=>(this.badOrigins.get(base)||0)<=now);
+    const bases=healthy.length?healthy:ordered;
     let last;
     for(const base of bases){
       if(signal?.aborted)throw new DOMException('请求取消','AbortError');
-      const start=Date.now();
-      try{const result=await this.requestAt(base,path,params,method,signal);this.preferred[kind]=base;this.storage.setItem(this.key+'apiOrigin:'+kind,base);this.recordHealth(base,kind,Date.now()-start,true);return result;}
-      catch(error){if(error.name==='AbortError')throw error;this.recordHealth(base,kind,Date.now()-start,false,error);last=error;
-        // Authentication, payment and other business denials are not line failures.
-        if(error instanceof ServiceError&&error.code&&!(typeof error.code==='number'&&error.code>=500&&error.code<=599))throw error;
+      const start=Date.now(),multi=bases.length>1,controller=multi?new AbortController():null;
+      let timedOut=false,timer,removeAbort=()=>{};
+      if(multi&&signal){
+        const abort=()=>controller.abort();
+        if(signal.aborted)throw new DOMException('请求取消','AbortError');
+        signal.addEventListener('abort',abort,{once:true});
+        removeAbort=()=>signal.removeEventListener('abort',abort);
       }
+      if(multi)timer=setTimeout(()=>{timedOut=true;controller.abort();},10000);
+      try{
+        const result=await this.requestAt(base,path,params,method,multi?controller.signal:signal);
+        this.preferred[kind]=base;this.storage.setItem(this.key+'apiOrigin:'+kind,base);this.badOrigins.delete(base);this.recordHealth(base,kind,Date.now()-start,true);return result;
+      }catch(error){
+        if(signal?.aborted||(error.name==='AbortError'&&!timedOut))throw error;
+        const failure=timedOut?Object.assign(new Error('数据线路请求超时'),{code:-1001}):error;
+        this.recordHealth(base,kind,Date.now()-start,false,failure);last=failure;
+        // Authentication, payment and other business denials are not line failures.
+        if(failure instanceof ServiceError&&failure.code&&!(typeof failure.code==='number'&&failure.code>=500&&failure.code<=599))throw failure;
+        this.badOrigins.set(base,Date.now()+60000);
+      }finally{if(timer)clearTimeout(timer);removeAbort();}
     }
     throw last||new ServiceError('没有可用数据线路');
   }
