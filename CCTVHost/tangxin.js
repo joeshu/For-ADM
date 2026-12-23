@@ -1,18 +1,27 @@
-// 糖心Vlog · CCTVHost 适配器 v1.0.0
-// 由 WeBox 解密版 tangxin.decrypted.js（WeBox.define api 1.5）转换而来。
-// 目标：确保 CCTVHost 可播。关键点：
+// 糖心Vlog · CCTVHost 适配器 v1.1.0
+// 由 WeBox 解密版 tangxin.decrypted.js（WeBox.define api 1.5）转换而来；
+// v1.1.0 把用户上传的 WeBox 优化版 v1.1.0 的 7 项优化按语义移植进 TVBox 格式
+// （WeBox 版直接放进 CCTVHost 无法运行：运行时没有 WeBox/ctx 全局）。
+// 移植：1. 索引并发去重 2. 索引 Map 化（byArtist/byTag 倒排） 3. 搜索文档延迟构建
+//   4. 筛选选项动态生成（索引频次统计，失败回退硬编码；TVBox 无 filters() 入口，
+//      故只算出 artistTop/tagTop 备用，可见分类仍为元数据里的 8 个固定分类）
+//   5. 详情页 HTML 小 LRU 缓存 6. 播放地址补 og:video / og:video:url 候选
+//   7. txText 合并空白正则、索引/页面请求上限分开（4MB/2MB）。
+//   WeBox 的取消检查（ctx.signal）在 TVBox 运行时无对应物，未移植：
+//   本机循环均有界（~1781 条），HTTP 层有 18s 超时兜底。
+// 对外契约不变：入口函数名、返回结构、parse:0、播放头 UA + Referer + Origin。
+// 关键点：
 //  - 列表/搜索走 /search-index.json（JSON 索引，本地过滤+分页，不依赖 HTML）；
 //  - 详情/播放解析 /videos/{id}/ 的 video#player（data-src/src），直连返回，parse=0，绝不走网页兜底；
 //  - 播放带 UA + Referer + Origin 头；m3u8/mp4 按后缀判 mime；
-//  - 取流多路兜底：video#player data-src -> src -> <source> -> 全页 m3u8/mp4 链接。
-// 实测（2026-12-22）：索引 1775 条；详情 video#player data-src 为 t.5gcdn.xyz 的 AES-128 加密 m3u8，
+//  - 取流多路兜底：video#player data-src -> src -> <source> -> og:video -> 全页 m3u8/mp4 链接。
+// 实测（2026-12-24）：索引 1781 条；详情 video#player data-src 为 t.5gcdn.xyz 的 AES-128 加密 m3u8，
 //   key（enc.key）与分片均可取；CDN 强制要求 Referer=https://tangxinvlog.pro/（无 Referer 时 m3u8/key/分片
 //   全部 403），故播放必须带 customHeaders.Referer，AVPlayer 会将其用于整个 HLS 会话（含 key/分片）。
-//   本机 ffmpeg 探帧失败系出口代理断流 + 该版本 ffmpeg 拒无扩展名分片（seg216），非流本身问题，手机端以实测为准。
-// 注意：本站为成人内容。2026-12-08 用户下令全站 18+ 已删、以后不再加；本文件仅作转换交付，
-// 未进订阅、不推送。是否加回订阅由用户另行决定。
-var Source={id:'tangxin',name:'糖心Vlog',origin:'https://tangxinvlog.pro',version:'1.0.0'};
-var CCTVHostMetadata={id:'joeshu.tangxin',title:'糖心Vlog',author:'joeshu',site:Source.origin,version:'1.0.0',requiredVersion:'0.0.1',description:'糖心Vlog：JSON 索引片库、搜索、详情与直连播放。',detailCacheDuration:0,
+// 注意：本站为成人内容。2026-12-08 用户下令全站 18+ 已删；本站是用户 2026-12-22 明确下令
+//   “放订阅里”加回的单站例外（data 20d7beb，key joeshu.tangxin）。
+var Source={id:'tangxin',name:'糖心Vlog',origin:'https://tangxinvlog.pro',version:'1.1.0'};
+var CCTVHostMetadata={id:'joeshu.tangxin',title:'糖心Vlog',author:'joeshu',site:Source.origin,version:'1.1.0',requiredVersion:'0.0.1',description:'糖心Vlog：JSON 索引片库、搜索、详情与直连播放。',detailCacheDuration:0,
  modules:[
   {id:'home',title:'首页推荐',functionName:'loadHome',cacheDuration:60,params:[]},
   {id:'catalog',title:'分类片库',functionName:'loadCatalog',cacheDuration:60,params:[{name:'kind',title:'分类',type:'enumeration',value:'all',enumOptions:[{title:'全部作品',value:'all'},{title:'原创精选',value:'tag:原创'},{title:'高清无码',value:'tag:高清无码'},{title:'丝袜',value:'tag:丝袜'},{title:'反差',value:'tag:反差'},{title:'调教',value:'tag:调教'},{title:'御姐',value:'tag:御姐'},{title:'剧情',value:'tag:剧情'}]},{name:'page',title:'页码',type:'page',value:'1'}]},
@@ -25,14 +34,23 @@ var TX_MEDIA_BASE='https://t.5gcdn.xyz/videos';
 var TX_ID_RE=/^[a-z0-9_-]{4,64}$/i;
 var TX_PAGE_SIZE=30;
 var TX_TIMEOUT_MS=18000;
+var TX_INDEX_MAX_BYTES=4*1024*1024; // 索引上限（v1.1.0 优化 7：索引/页面请求上限分开）
+var TX_PAGE_MAX_BYTES=2*1024*1024;  // 详情页上限
+var TX_PAGE_TTL_MS=120000;           // 详情页 HTML 缓存时间
+var TX_PAGE_CACHE_MAX=12;            // 详情页 HTML 缓存条数
+var TX_FILTER_ARTIST_MAX=300;        // 动态博主榜上限
+var TX_FILTER_TAG_MAX=150;           // 动态题材榜上限
 var TX_TOP_ARTISTS=["Nana","桥本香菜","饼干姐姐","小晚酱","玩偶姐姐","狮子座","情深叉喔","小欣奈","冉冉学姐","苏畅","西野加奈","苏小涵","萌崽儿","Yuzukitty柚子猫","Make性专家","喵叽小糯","粉色情人","兮兮baby","兔美酱","小水水","白菜妹妹","嫩小兔","林婉婉","柚奈","诺诺"];
 var TX_TOP_TAGS=["丝袜","高潮","反差","足交","原创","巨乳","内射","调教","高清无码","勾引","御姐","淫语","自慰","白虎","深喉","cospaly","后入","萝莉","少女","道具","制服","黑丝","剧情","潮喷"];
 
 var txIndexCache=null;
+var txIndexPending=null; // 进行中的索引请求（并发去重，优化 1）
+var txPageCache=new Map(); // id -> {at, html}，详情页 HTML 小 LRU 缓存（优化 5）
 
 // ---- 基础工具 ----
 function txText(v,maxLen){
-  var s=String(v==null?'':v).replace(/<[^>]*>/g,'').replace(/&nbsp;/g,' ').replace(/\s+/g,' ').trim();
+  // \s 已包含 \u00a0；(?:&nbsp;|\s)+ 一次完成实体与连续空白折叠（与原版三段 replace 等价，优化 7）
+  var s=String(v==null?'':v).replace(/<[^>]*>/g,'').replace(/(?:&nbsp;|\s)+/g,' ').trim();
   if(!s)return '';
   return maxLen&&s.length>maxLen?s.slice(0,maxLen):s;
 }
@@ -60,10 +78,13 @@ function txNormalize(text){
 }
 
 // ---- 网络 ----
-async function txFetchText(url,referer){
+async function txFetchText(url,referer,opts){
+  opts=opts||{};
+  var maxBytes=opts.maxBytes||TX_PAGE_MAX_BYTES;
+  var timeoutMs=opts.timeoutMs||TX_TIMEOUT_MS;
   var r;
   try{
-    r=await CCTVHttp.get(url,{headers:{'User-Agent':TX_UA,'Accept':'text/html,application/json,text/plain,*/*','Accept-Language':'zh-CN,zh;q=0.9,en;q=0.8',...(referer?{'Referer':referer}:{})},timeout:TX_TIMEOUT_MS});
+    r=await CCTVHttp.get(url,{headers:{'User-Agent':TX_UA,'Accept':'text/html,application/json,text/plain,*/*','Accept-Language':'zh-CN,zh;q=0.9,en;q=0.8',...(referer?{'Referer':referer}:{})},timeout:timeoutMs});
   }catch(e){
     if(/timed?out|超时/i.test(e&&e.message||''))throw new Error('本站请求超时，请稍后重试或检查网络');
     throw new Error('本站网络请求失败，请检查网络后重试');
@@ -76,18 +97,35 @@ async function txFetchText(url,referer){
   // 否则 JSON 索引会被判成“空白内容”。HTML 不是合法 JSON，会保持字符串。
   var body=typeof r.data==='string'?r.data:(r.data!=null?JSON.stringify(r.data):'');
   if(!body.trim())throw new Error('站点返回空白内容');
+  if(body.length>maxBytes)throw new Error('站点返回内容过大');
   return body;
 }
 
 // ---- 索引（JSON） ----
+// 并发去重（优化 1）：首页多路同时调用时只下载一次 search-index.json，进行中的请求直接复用。
+// Map 化（优化 2）：一次构建 byArtist/byTag 倒排，筛选从 O(全量) 降为 O(命中数)。
+// 搜索文档延迟构建（优化 3）：载入时不再为全量条目做归一化，首次搜索才建并缓存。
 async function txFetchIndex(refresh){
   var now=Date.now();
-  if(!refresh&&txIndexCache&&now-txIndexCache.savedAt<300000)return txIndexCache.entries;
-  var rawText=await txFetchText(Source.origin+'/search-index.json',Source.origin+'/');
+  if(!refresh&&txIndexCache&&now-txIndexCache.savedAt<300000)return txIndexCache.index;
+  if(txIndexPending)return txIndexPending;
+  var promise=txBuildIndex().then(function(idx){
+    if(txIndexPending===promise)txIndexPending=null;
+    txIndexCache={savedAt:Date.now(),index:idx};
+    return idx;
+  },function(err){
+    if(txIndexPending===promise)txIndexPending=null;
+    throw err;
+  });
+  txIndexPending=promise;
+  return promise;
+}
+async function txBuildIndex(){
+  var rawText=await txFetchText(Source.origin+'/search-index.json',Source.origin+'/',{maxBytes:TX_INDEX_MAX_BYTES});
   var raw;
   try{raw=JSON.parse(rawText);}catch(e){throw new Error('作品索引 JSON 解析失败');}
   if(!Array.isArray(raw))throw new Error('作品索引数据结构无效');
-  var entries=[],seen={};
+  var entries=[],seen={},byArtist=new Map(),byTag=new Map(),artistCount=new Map(),tagCount=new Map();
   for(var i=0;i<raw.length;i++){
     var item=raw[i];
     if(!Array.isArray(item)||item.length<6)continue;
@@ -97,25 +135,76 @@ async function txFetchIndex(refresh){
     seen[id]=true;
     var artist=txText(item[2],120);
     var tags=Array.isArray(item[3])?item[3].map(function(t){return txText(t,60);}).filter(Boolean):[];
-    var duration=txText(item[4],32);
-    var mediaId=txText(item[5],128);
-    var desc=txText(item[6],2000);
-    entries.push({id:id,title:title,artist:artist,tags:tags,duration:duration,mediaId:mediaId,desc:desc,
-      _title:txNormalize(title),_artist:txNormalize(artist),_tags:tags.map(txNormalize),_desc:txNormalize(desc)});
+    var entry={id:id,title:title,artist:artist,tags:tags,duration:txText(item[4],32),mediaId:txText(item[5],128),desc:txText(item[6],2000),doc:null};
+    entries.push(entry);
+    if(artist){
+      var al=byArtist.get(artist);
+      if(!al){al=[];byArtist.set(artist,al);}
+      al.push(entry);
+      artistCount.set(artist,(artistCount.get(artist)||0)+1);
+    }
+    for(var j=0;j<tags.length;j++){
+      var tag=tags[j];
+      var tl=byTag.get(tag);
+      if(!tl){tl=[];byTag.set(tag,tl);}
+      // 同一作品里重复标签只记一次，避免筛选结果重复
+      if(tl[tl.length-1]!==entry)tl.push(entry);
+      tagCount.set(tag,(tagCount.get(tag)||0)+1);
+    }
   }
   if(!entries.length)throw new Error('作品索引中未找到有效条目');
-  txIndexCache={savedAt:now,entries:entries};
-  return entries;
+  return {entries:entries,byArtist:byArtist,byTag:byTag,
+    artistTop:txTopNames(artistCount,TX_FILTER_ARTIST_MAX),
+    tagTop:txTopNames(tagCount,TX_FILTER_TAG_MAX),
+    docsReady:false};
+}
+function txTopNames(countMap,max){
+  var pairs=[];
+  countMap.forEach(function(count,name){pairs.push([name,count]);});
+  pairs.sort(function(a,b){if(b[1]!==a[1])return b[1]-a[1];return a[0]<b[0]?-1:(a[0]>b[0]?1:0);});
+  var out=[];
+  for(var i=0;i<pairs.length&&out.length<max;i++)out.push(pairs[i][0]);
+  return out;
+}
+// 筛选选项动态生成（优化 4）：博主/题材 Top 榜由索引频次统计得出；
+// 索引不可用时调用方回退硬编码 TX_TOP_ARTISTS/TX_TOP_TAGS。
+// TVBox 无 filters() 入口，可见分类仍为元数据里的 8 个固定分类。
+function txFilterEntries(idx,artistFilter,tagFilter){
+  if(!artistFilter&&!tagFilter)return idx.entries;
+  if(artistFilter&&tagFilter){
+    var byA=idx.byArtist.get(artistFilter)||[];
+    var byB=idx.byTag.get(tagFilter)||[];
+    if(byA.length<=byB.length)return byA.filter(function(e){return e.tags.indexOf(tagFilter)>=0;});
+    return byB.filter(function(e){return e.artist===artistFilter;});
+  }
+  if(artistFilter)return idx.byArtist.get(artistFilter)||[];
+  return idx.byTag.get(tagFilter)||[];
+}
+// 搜索文档（归一化文本）延迟到第一次搜索才构建，挂在 entry.doc 上复用。
+// doc.hay 是各字段归一化文本拼成的单个串，用于一次 indexOf 快速排除不相关条目。
+function txEnsureSearchDocs(idx){
+  if(idx.docsReady)return;
+  for(var i=0;i<idx.entries.length;i++){
+    var e=idx.entries[i];
+    var nTitle=txNormalize(e.title);
+    var nArtist=txNormalize(e.artist);
+    var nTags=e.tags.map(txNormalize);
+    var nDesc=e.desc?txNormalize(e.desc):'';
+    e.doc={title:nTitle,artist:nArtist,tags:nTags,desc:nDesc,hay:nTitle+'\n'+nArtist+'\n'+nTags.join('\n')+'\n'+nDesc};
+  }
+  idx.docsReady=true;
 }
 
 function txScoreTerm(row,term){
+  var doc=row.doc;
+  if(!doc||doc.hay.indexOf(term)<0)return 0; // 快速排除：所有字段都不含该词
   var score=0;
-  if(row._artist===term)score+=8;
-  else if(row._artist.indexOf(term)>=0)score+=3;
-  if(row._tags.indexOf(term)>=0)score+=6;
-  else if(row._tags.some(function(t){return t.indexOf(term)>=0;}))score+=2;
-  if(row._title.indexOf(term)>=0)score+=4;
-  if(score===0&&row._desc.indexOf(term)>=0)score+=1;
+  if(doc.artist===term)score+=8;
+  else if(doc.artist.indexOf(term)>=0)score+=3;
+  if(doc.tags.indexOf(term)>=0)score+=6;
+  else if(doc.tags.some(function(t){return t.indexOf(term)>=0;}))score+=2;
+  if(doc.title.indexOf(term)>=0)score+=4;
+  if(score===0&&doc.desc.indexOf(term)>=0)score+=1;
   return score;
 }
 
@@ -166,6 +255,11 @@ function txExtractVideo(html){
       var srcMatch=String(html||'').match(/<video\b[^>]*\bid\s*=\s*["']player["'][^>]*>[\s\S]{0,2000}?<source\b[^>]*src\s*=\s*["']([^"']+)["']/i);
       if(srcMatch)out.stream=srcMatch[1];
     }
+  }
+  if(!out.stream){
+    var ogv=String(html||'').match(/<meta\b[^>]*property\s*=\s*["']og:video(?::url)?["'][^>]*content\s*=\s*["']([^"']+)["']/i)
+      ||String(html||'').match(/<meta\b[^>]*content\s*=\s*["']([^"']+)["'][^>]*property\s*=\s*["']og:video(?::url)?["']/i);
+    if(ogv)out.stream=ogv[1];
   }
   if(!out.stream){
     // 兜底：全页找第一个 m3u8/mp4 直链（排除封面/缩略图域名常见的图片后缀干扰）
@@ -220,9 +314,26 @@ function txExtractMeta(html){
     summary:summaryLines.join('\n')
   };
 }
+// 详情页 HTML 小 LRU 缓存（优化 5）：loadDetail 与 resolveResource 共享，点播不再重复拉同一张页面。
 async function txLoadDetailPage(id){
+  var cached=txPageCache.get(id);
+  if(cached&&Date.now()-cached.at<TX_PAGE_TTL_MS){
+    txPageCache.delete(id);
+    txPageCache.set(id,cached); // LRU 触达
+    return txParseDetailPage(id,cached.html);
+  }
   var detailUrl=Source.origin+'/videos/'+encodeURIComponent(id)+'/';
-  var html=await txFetchText(detailUrl,Source.origin+'/');
+  var html=await txFetchText(detailUrl,Source.origin+'/',{maxBytes:TX_PAGE_MAX_BYTES});
+  txPageCache.delete(id);
+  txPageCache.set(id,{at:Date.now(),html:html});
+  if(txPageCache.size>TX_PAGE_CACHE_MAX){
+    var oldest=txPageCache.keys().next().value;
+    txPageCache.delete(oldest);
+  }
+  return txParseDetailPage(id,html);
+}
+function txParseDetailPage(id,html){
+  var detailUrl=Source.origin+'/videos/'+encodeURIComponent(id)+'/';
   var video=txExtractVideo(html);
   var meta=txExtractMeta(html);
   var stream=txSafeUrl(video.stream,Source.origin+'/');
@@ -232,19 +343,19 @@ async function txLoadDetailPage(id){
 
 // ---- 适配器入口 ----
 async function loadHome(params){
-  var entries=await txFetchIndex(false);
-  return txPaginate(entries,1);
+  var idx=await txFetchIndex(false);
+  return txPaginate(idx.entries,1);
 }
 async function loadCatalog(params){
   params=params||{};
   // CatVod 合约默认分支传的是 channelId（不是 kind），两者都认。
   var kind=String(params.channelId||params.kind||'all');
   var page=txPage(params.page);
-  var entries=await txFetchIndex(false);
+  var idx=await txFetchIndex(false);
   var tag='';
   if(kind.indexOf('tag:')===0)tag=kind.slice(4);
   else if(kind!=='all')tag=kind;
-  var filtered=tag?entries.filter(function(row){return row.tags.indexOf(tag)>=0;}):entries;
+  var filtered=txFilterEntries(idx,'',tag);
   return txPaginate(filtered,page);
 }
 async function search(params){
@@ -252,12 +363,16 @@ async function search(params){
   var keyword=String(params.keyword||'').replace(/[\u200B-\u200D\uFEFF]/g,'').replace(/\s+/g,' ').trim();
   if(!keyword)return [];
   var page=txPage(params.page);
-  var entries=await txFetchIndex(false);
+  var idx=await txFetchIndex(false);
   var terms=txNormalize(keyword).split(/\s+/).filter(Boolean);
   if(!terms.length)return [];
+  var artistFilter=String(params.artist||'').trim();
+  var tagFilter=String(params.tag||'').trim();
+  var candidates=txFilterEntries(idx,artistFilter,tagFilter);
+  txEnsureSearchDocs(idx);
   var scored=[];
-  for(var i=0;i<entries.length;i++){
-    var row=entries[i],total=0,ok=true;
+  for(var i=0;i<candidates.length;i++){
+    var row=candidates[i],total=0,ok=true;
     for(var t=0;t<terms.length;t++){
       var s=txScoreTerm(row,terms[t]);
       if(s===0){ok=false;break;}
