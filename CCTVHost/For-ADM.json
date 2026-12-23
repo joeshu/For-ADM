@@ -878,6 +878,12 @@
       "name": "[成] 糖心Vlog",
       "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/tangxin.js?v=1",
       "type": "script"
+    },
+    {
+      "key": "joeshu.hawk.dsxyuansheng",
+      "name": "[原] 大师兄原生（PY）",
+      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/dsxyuansheng.py",
+      "type": "script"
     }
   ]
 }
