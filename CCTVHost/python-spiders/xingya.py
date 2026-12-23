@@ -23,6 +23,9 @@ import time
 import sys
 import re
 import os
+import uuid
+import tempfile
+import hashlib
 
 sys.path.append('..')
 
@@ -55,9 +58,64 @@ _LOGIN_DEVICE = {
 _login_token_cache = {'token': None}
 
 
+def _device_file():
+    d = os.path.dirname(os.path.abspath(__file__))
+    if not os.access(d, os.W_OK):
+        d = tempfile.gettempdir()
+    return os.path.join(d, '.whjzjx_device.json')
+
+
+def _new_device():
+    return (hashlib.md5(uuid.uuid4().hex.encode('utf-8')).hexdigest(),
+            hashlib.md5(uuid.uuid4().hex.encode('utf-8')).hexdigest()[:16])
+
+
+def _ensure_device():
+    dev, aid = None, None
+    try:
+        with open(_device_file(), 'r', encoding='utf-8') as f:
+            d = json.load(f)
+            dev, aid = d.get('device'), d.get('android_id')
+    except Exception:
+        pass
+    if not dev or not aid:
+        dev, aid = _new_device()
+        try:
+            with open(_device_file(), 'w', encoding='utf-8') as f:
+                json.dump({'device': dev, 'android_id': aid}, f)
+        except Exception:
+            pass
+    if _LOGIN_DEVICE.get('device') != dev or _LOGIN_DEVICE.get('android_id') != aid:
+        _LOGIN_DEVICE['device'] = dev
+        _LOGIN_DEVICE['android_id'] = aid
+
+
+def _rotate_device():
+    dev, aid = _new_device()
+    _LOGIN_DEVICE['device'] = dev
+    _LOGIN_DEVICE['android_id'] = aid
+    _login_token_cache['token'] = None
+    headerx['authorization'] = ''
+    try:
+        with open(_device_file(), 'w', encoding='utf-8') as f:
+            json.dump({'device': dev, 'android_id': aid}, f)
+    except Exception:
+        pass
+
+
+def _is_banned_or_unauth(data):
+    if not isinstance(data, dict):
+        return False
+    code = str(data.get('code') or '')
+    msg = str(data.get('msg') or '')
+    return (code in ('FromValidate', '1040401') or '账号已被禁用' in msg
+            or 'token check fail' in msg)
+
+
 def _login_token():
     if _login_token_cache['token']:
         return _login_token_cache['token']
+    _ensure_device()
     payload = dict(_LOGIN_DEVICE)
     payload['timestamp'] = int(time.time() * 1000)
     plain = json.dumps(payload, separators=(',', ':'), ensure_ascii=False)
@@ -91,24 +149,36 @@ _API_TIMEOUT = 25
 
 
 def _api_get(url):
-    _ensure_headerx()
-    for _ in range(2):
+    for attempt in range(3):
+        _ensure_headerx()
         try:
             r = requests.get(url=url, headers=headerx, timeout=_API_TIMEOUT)
             r.encoding = "utf-8"
-            return r.json() if r.status_code == 200 else None
+            if r.status_code != 200:
+                return None
+            data = r.json()
+            if _is_banned_or_unauth(data) and attempt < 2:
+                _rotate_device()
+                continue
+            return data
         except Exception:
             continue
     return None
 
 
 def _api_post(url, payload):
-    _ensure_headerx()
-    for _ in range(2):
+    for attempt in range(3):
+        _ensure_headerx()
         try:
             r = requests.post(url=url, headers=headerx, json=payload, timeout=_API_TIMEOUT)
             r.encoding = "utf-8"
-            return r.json() if r.status_code == 200 else None
+            if r.status_code != 200:
+                return None
+            data = r.json()
+            if _is_banned_or_unauth(data) and attempt < 2:
+                _rotate_device()
+                continue
+            return data
         except Exception:
             continue
     return None

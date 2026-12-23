@@ -142,6 +142,7 @@ class MinoClient(object):
         self.bk = None
         self.exp = 0
         self._priv = None
+        self._details = {}
 
     # ---- 握手 ----
     def handshake(self):
@@ -248,8 +249,11 @@ class MinoClient(object):
         return obj.get('data') or {}
 
     def detail(self, vid):
-        obj = self.api('/api/v1/video/detail', 'id=' + pct(vid))
-        return (obj.get('data') or {}).get('vod_info') or {}
+        vid = str(vid)
+        if vid not in self._details:
+            obj = self.api('/api/v1/video/detail', 'id=' + pct(vid))
+            self._details[vid] = (obj.get('data') or {}).get('vod_info') or {}
+        return self._details[vid]
 
     def ticket(self, token):
         obj = self.api('/api/v1/vod/ticket', '', 'POST',
@@ -343,6 +347,27 @@ class Spider(BaseSpider):
             self.client = MinoClient()
         return self.client
 
+    @staticmethod
+    def _alive_sources(info):
+        out = []
+        for s in (info or {}).get('vod_url_with_player') or []:
+            if isinstance(s, dict) and s.get('url') and str(s.get('code') or '') != 'bfzym3u8':
+                out.append(s)
+        return out
+
+    def _prioritize(self, rows, limit=10):
+        playable = []
+        for item in rows[:limit]:
+            try:
+                if self._alive_sources(self._api().detail(item['vod_id'])):
+                    playable.append(item)
+            except Exception:
+                continue
+        if not playable:
+            return rows
+        ids = {x['vod_id'] for x in playable}
+        return playable + [x for x in rows if x['vod_id'] not in ids]
+
     def homeContent(self, filter=False):
         classes = [{'type_id': str(i), 'type_name': n} for i, n in CLASSES]
         filters = {}
@@ -358,7 +383,7 @@ class Spider(BaseSpider):
         for tid in ('2', '1', '3'):
             try:
                 videos, _ = self._api().videos('page=1&page_size=%d&type_id=%s' % (PAGE_SIZE, tid))
-                rows = cards(videos)
+                rows = self._prioritize(cards(videos), 8)
                 if rows:
                     break
             except Exception:
@@ -382,7 +407,7 @@ class Spider(BaseSpider):
         if pages <= 0:
             pages = page + 1 if videos else page
         return {'page': page, 'pagecount': pages, 'limit': PAGE_SIZE,
-                'total': total, 'list': cards(videos)}
+                'total': total, 'list': self._prioritize(cards(videos), 8)}
 
     def searchContent(self, key, quick=False, pg=1):
         page = max(1, int(pg) if str(pg).isdigit() else 1)
@@ -400,8 +425,9 @@ class Spider(BaseSpider):
         info = self._api().detail(vid)
         if not info:
             return {'list': [{'vod_id': vid}]}
+        sources = self._alive_sources(info) or (info.get('vod_url_with_player') or [])
         names, groups = [], []
-        for source in info.get('vod_url_with_player') or []:
+        for source in sources:
             if not isinstance(source, dict):
                 continue
             code = str(source.get('code') or '')

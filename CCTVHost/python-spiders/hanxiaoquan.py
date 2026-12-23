@@ -441,12 +441,5 @@ def _pick_url(text):
 
 
 def _fix_host(url):
-    if '51touxiang.com' not in url:
-        return url
-    if 'voldn' in url or 'hwcpicc' in url or not url.startswith('http://'):
-        parts = url.split('://', 1)
-        if len(parts) == 2:
-            slash = parts[1].find('/')
-            if slash >= 0:
-                return 'http://piccc.cdn.51touxiang.com' + parts[1][slash:]
+    # 上游 rslvV4 已返回带签名的 https 直链；改写为 piccc.cdn 会破坏签名并触发限速/403
     return url

@@ -25,7 +25,7 @@ DECODE_SK = "WEB-50a8e9c84a1dc05669a692ded99a2dac46527229e607a7be15db88dbc59059d
 API_HEADERS = {
     "Accept": "application/json",
     "X-Client": "8f3d2a1c7b6e5d4c9a0b1f2e3d4c5b6a",
-    "web-sign": "ddtvf65f3a83d6d9ad6f",
+    "web-sign": "ddtvf65f3a83d8d9ad6f",
 }
 SITE_HOSTS = [
     "https://323433ssdfd.top",

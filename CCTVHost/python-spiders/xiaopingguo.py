@@ -127,25 +127,10 @@ class Spider(Spider):
         for i in urls:
             key = (i.get('key') or i.get('name') or "").strip()
             url = (i.get('url') or "").strip()
-
+            # 上游 keeps adding new quality labels (e.g. "4K画质"), accept all
+            # key/url pairs instead of rejecting unknown labels -> empty lines.
             if key and url:
-                if key in allowed_chinese_keywords:
-                    play_items.append(f"{key}${url}")
-                else:
-                    # 使用预编译的正则表达式检查
-                    matched = False
-                    for pattern, flags in patterns:
-                        if flags:
-                            if re.match(pattern, key, flags):
-                                matched = True
-                                break
-                        else:
-                            if re.match(pattern, key):
-                                matched = True
-                                break
-
-                    if matched:
-                        play_items.append(f"{key}${url}")
+                play_items.append(f"{key}${url}")
 
         play_url = "#".join(play_items)
 

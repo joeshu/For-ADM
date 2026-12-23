@@ -273,6 +273,10 @@ class Spider(Spider):
                 t = t[10:]
             if not t:
                 continue
+            # 上游大多线路已改为 direct m3u8 (url_kind=m3u8), 不需要
+            # resolve-line; 该接口未登录一律 401 playback_user_session_required。
+            if t.startswith(("http://", "https://")) and _is_media_url(t):
+                return t
             tried += 1
             rj = self._req("POST", "/v1/playback/resolve-line", {"ticket": t})
             url = (rj.get("line") or {}).get("url") or ""

@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 import json
+import re
 import sys
 import traceback
 sys.path.append('..')
@@ -166,6 +167,8 @@ class Spider(Spider):
                     'vod_pic': img,
                     'vod_remarks': str(remarks)
                 })
+        videos.sort(key=lambda v: int(re.search(r'wsTime=(\d+)', v['vod_id']).group(1))
+                    if re.search(r'wsTime=(\d+)', v['vod_id']) else 0, reverse=True)
         total = len(videos)
         if pg > 1:
             start = (pg - 1) * 20
@@ -239,7 +242,7 @@ class Spider(Spider):
                 'vod_id': address,
                 'vod_name': '直播源',
                 'vod_play_from': '每日必修课',
-                'vod_play_url': address,
+                'vod_play_url': '直播$' + address,
                 'vod_content': '多看少打卡',
             }
             return {'list': [vod]}
@@ -250,7 +253,8 @@ class Spider(Spider):
     def playerContent(self, flag, id, vipFlags):
         return {
             'parse': 0,
-            'url': id
+            'url': id,
+            'header': {}
         }
 
     def localProxy(self, param):

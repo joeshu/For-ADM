@@ -565,6 +565,14 @@ class Spider(Spider):
             cls = ','.join([str(x) for x in cls if x])
 
         sources = self._build_sources(vid, detail)
+        # 上游聚合接口偶发短暂返回 code=200/data=[]；空线路时重取一次再判定。
+        if not sources:
+            import time
+            time.sleep(0.5)
+            detail2, _ = self._first_detail([vid])
+            if detail2 and (detail2.get('vod_play_from') or detail2.get('vod_play_url')):
+                detail = detail2
+            sources = self._build_sources(vid, detail)
         vod = {
             'vod_id': vid,
             'vod_name': self._clean_text(detail.get('vod_name') or ''),
