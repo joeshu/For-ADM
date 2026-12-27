@@ -3800,6 +3800,799 @@
       },
       "key": "for_adm",
       "value": "kkapp-v3-__ADM_CACHE_REVISION__"
+    },
+    {
+      "kind": "js",
+      "op": "replaceGroup",
+      "requires": [
+        "'banner'",
+        "FSImage",
+        "appAdvertisements",
+        "click_advert_"
+      ],
+      "pairs": [
+        [
+          "_0x17d9c5=_0x5e2891['appAdvertisements']",
+          "_0x17d9c5=[]",
+          1
+        ]
+      ],
+      "pathPattern": "^/static/v[0-9]+/js/901\\.cf78f43c\\.js(?:\\?.*)?$"
+    },
+    {
+      "kind": "js",
+      "op": "replaceGroup",
+      "requires": [
+        "'banner'",
+        "FSImage",
+        "appAdvertisements",
+        "click_advert_"
+      ],
+      "pairs": [
+        [
+          "_0x57c9ab=_0x1ce04f['appAdvertisements']",
+          "_0x57c9ab=[]",
+          1
+        ]
+      ],
+      "pathPattern": "^/static/v[0-9]+/js/2299\\.768ee5f3\\.js(?:\\?.*)?$"
+    },
+    {
+      "kind": "js",
+      "op": "replaceGroup",
+      "requires": [
+        "'banner'",
+        "FSImage",
+        "appAdvertisements",
+        "click_advert_"
+      ],
+      "pairs": [
+        [
+          "_0x487e4e=_0x8b3a97['appAdvertisements']",
+          "_0x487e4e=[]",
+          1
+        ]
+      ],
+      "pathPattern": "^/static/v[0-9]+/js/1575\\.0158c87d\\.js(?:\\?.*)?$"
+    },
+    {
+      "kind": "js",
+      "op": "replaceGroup",
+      "requires": [
+        "'banner'",
+        "FSImage",
+        "appAdvertisements",
+        "click_advert_"
+      ],
+      "pairs": [
+        [
+          "_0x3da30e=_0x154ae8['appAdvertisements']",
+          "_0x3da30e=[]",
+          1
+        ]
+      ],
+      "pathPattern": "^/static/v[0-9]+/js/766\\.9976add7\\.js(?:\\?.*)?$"
+    },
+    {
+      "kind": "js",
+      "op": "replaceGroup",
+      "requires": [
+        "'banner'",
+        "FSImage",
+        "appAdvertisements",
+        "click_advert_"
+      ],
+      "pairs": [
+        [
+          "_0x3cf1ea=_0x260bc2['appAdvertisements']",
+          "_0x3cf1ea=[]",
+          1
+        ]
+      ],
+      "pathPattern": "^/static/v[0-9]+/js/8527\\.e5c6341e\\.js(?:\\?.*)?$"
+    },
+    {
+      "kind": "js",
+      "op": "replaceGroup",
+      "requires": [
+        "'banner'",
+        "FSImage",
+        "appAdvertisements",
+        "click_advert_"
+      ],
+      "pairs": [
+        [
+          "_0x226d9d=_0x51a7c7['appAdvertisements']",
+          "_0x226d9d=[]",
+          1
+        ]
+      ],
+      "pathPattern": "^/static/v[0-9]+/js/3830\\.0c97596f\\.js(?:\\?.*)?$"
+    },
+    {
+      "kind": "js",
+      "op": "replaceGroup",
+      "requires": [
+        "'banner'",
+        "FSImage",
+        "appAdvertisements",
+        "click_advert_"
+      ],
+      "pairs": [
+        [
+          "_0x5d9f40=_0x4b65ba['appAdvertisements']",
+          "_0x5d9f40=[]",
+          1
+        ]
+      ],
+      "pathPattern": "^/static/v[0-9]+/js/4125\\.0d6b8c20\\.js(?:\\?.*)?$"
+    },
+    {
+      "kind": "js",
+      "op": "replaceGroup",
+      "requires": [
+        "'banner'",
+        "FSImage",
+        "appAdvertisements",
+        "click_advert_"
+      ],
+      "pairs": [
+        [
+          "_0x32b6c2=_0x424a75['appAdvertisements']",
+          "_0x32b6c2=[]",
+          1
+        ]
+      ],
+      "pathPattern": "^/static/v[0-9]+/js/1358\\.33b77eb5\\.js(?:\\?.*)?$"
+    },
+    {
+      "kind": "js",
+      "op": "replaceGroup",
+      "requires": [
+        "'banner'",
+        "FSImage",
+        "appAdvertisements",
+        "click_advert_"
+      ],
+      "pairs": [
+        [
+          "_0x18935d=_0x25a9bc['appAdvertisements']",
+          "_0x18935d=[]",
+          1
+        ]
+      ],
+      "pathPattern": "^/static/v[0-9]+/js/2141\\.56dd7643\\.js(?:\\?.*)?$"
+    },
+    {
+      "kind": "js",
+      "op": "replaceGroup",
+      "requires": [
+        "'banner'",
+        "FSImage",
+        "appAdvertisements",
+        "click_advert_"
+      ],
+      "pairs": [
+        [
+          "_0x47204d=_0x493812['appAdvertisements']",
+          "_0x47204d=[]",
+          1
+        ]
+      ],
+      "pathPattern": "^/static/v[0-9]+/js/4555\\.7d79eed5\\.js(?:\\?.*)?$"
+    },
+    {
+      "kind": "js",
+      "op": "replaceGroup",
+      "requires": [
+        "'banner'",
+        "FSImage",
+        "appAdvertisements",
+        "click_advert_"
+      ],
+      "pairs": [
+        [
+          "_0x4bf9d9=_0x988433['appAdvertisements']",
+          "_0x4bf9d9=[]",
+          1
+        ]
+      ],
+      "pathPattern": "^/static/v[0-9]+/js/3701\\.e2161103\\.js(?:\\?.*)?$"
+    },
+    {
+      "kind": "js",
+      "op": "replaceGroup",
+      "requires": [
+        "'banner'",
+        "FSImage",
+        "appAdvertisements",
+        "click_advert_"
+      ],
+      "pairs": [
+        [
+          "_0x5176a3=_0x2ff121['appAdvertisements']",
+          "_0x5176a3=[]",
+          1
+        ]
+      ],
+      "pathPattern": "^/static/v[0-9]+/js/2963\\.384b0331\\.js(?:\\?.*)?$"
+    },
+    {
+      "kind": "js",
+      "op": "replaceGroup",
+      "requires": [
+        "'banner'",
+        "FSImage",
+        "appAdvertisements",
+        "click_advert_"
+      ],
+      "pairs": [
+        [
+          "_0xf064be=_0x1034dc['appAdvertisements']",
+          "_0xf064be=[]",
+          1
+        ]
+      ],
+      "pathPattern": "^/static/v[0-9]+/js/3839\\.8a774e91\\.js(?:\\?.*)?$"
+    },
+    {
+      "kind": "js",
+      "op": "replaceGroup",
+      "requires": [
+        "'VodVerticalItem'",
+        "['pI']",
+        "webpackChunkmovie"
+      ],
+      "pairs": [
+        [
+          "['pI'])(_0xa649a['searchList'],",
+          "['pI'])(__forAdmKKCleanV2(_0xa649a['searchList']),",
+          1
+        ]
+      ],
+      "pathPattern": "^/static/v[0-9]+/js/3830\\.0c97596f\\.js(?:\\?.*)?$",
+      "helper": "cards"
+    },
+    {
+      "kind": "js",
+      "op": "replaceGroup",
+      "requires": [
+        "'VodVerticalItem'",
+        "['pI']",
+        "webpackChunkmovie"
+      ],
+      "pairs": [
+        [
+          "['pI'])(_0x3be32d['list'],",
+          "['pI'])(__forAdmKKCleanV2(_0x3be32d['list']),",
+          1
+        ]
+      ],
+      "pathPattern": "^/static/v[0-9]+/js/5920\\.fb8ccc64\\.js(?:\\?.*)?$",
+      "helper": "cards"
+    },
+    {
+      "kind": "js",
+      "op": "replaceGroup",
+      "requires": [
+        "'VodVerticalItem'",
+        "['pI']",
+        "webpackChunkmovie"
+      ],
+      "pairs": [
+        [
+          "['pI'])(_0x40b645['list'],",
+          "['pI'])(__forAdmKKCleanV2(_0x40b645['list']),",
+          1
+        ]
+      ],
+      "pathPattern": "^/static/v[0-9]+/js/2299\\.768ee5f3\\.js(?:\\?.*)?$",
+      "helper": "cards"
+    },
+    {
+      "kind": "js",
+      "op": "replaceGroup",
+      "requires": [
+        "'VodVerticalItem'",
+        "['pI']",
+        "webpackChunkmovie"
+      ],
+      "pairs": [
+        [
+          "['pI'])(_0xe9c746['list'],",
+          "['pI'])(__forAdmKKCleanV2(_0xe9c746['list']),",
+          1
+        ]
+      ],
+      "pathPattern": "^/static/v[0-9]+/js/5810\\.05cdef49\\.js(?:\\?.*)?$",
+      "helper": "cards"
+    },
+    {
+      "kind": "js",
+      "op": "replaceGroup",
+      "requires": [
+        "'VodVerticalItem'",
+        "['pI']",
+        "webpackChunkmovie"
+      ],
+      "pairs": [
+        [
+          "['pI'])(_0x5722c8['list'],",
+          "['pI'])(__forAdmKKCleanV2(_0x5722c8['list']),",
+          1
+        ]
+      ],
+      "pathPattern": "^/static/v[0-9]+/js/7200\\.ec8d1683\\.js(?:\\?.*)?$",
+      "helper": "cards"
+    },
+    {
+      "kind": "js",
+      "op": "replaceGroup",
+      "requires": [
+        "'VodVerticalItem'",
+        "['pI']",
+        "webpackChunkmovie"
+      ],
+      "pairs": [
+        [
+          "['pI'])(_0x59bb53['list'],",
+          "['pI'])(__forAdmKKCleanV2(_0x59bb53['list']),",
+          1
+        ]
+      ],
+      "pathPattern": "^/static/v[0-9]+/js/7725\\.f20c80b9\\.js(?:\\?.*)?$",
+      "helper": "cards"
+    },
+    {
+      "kind": "js",
+      "op": "replaceGroup",
+      "requires": [
+        "'VodVerticalItem'",
+        "['pI']",
+        "webpackChunkmovie"
+      ],
+      "pairs": [
+        [
+          "['pI'])(_0xf90866['list'],",
+          "['pI'])(__forAdmKKCleanV2(_0xf90866['list']),",
+          1
+        ]
+      ],
+      "pathPattern": "^/static/v[0-9]+/js/6374\\.5ab56dad\\.js(?:\\?.*)?$",
+      "helper": "cards"
+    },
+    {
+      "kind": "js",
+      "op": "replaceGroup",
+      "requires": [
+        "'VodVerticalItem'",
+        "['pI']",
+        "webpackChunkmovie"
+      ],
+      "pairs": [
+        [
+          "['pI'])(_0x31cdcd['list'],",
+          "['pI'])(__forAdmKKCleanV2(_0x31cdcd['list']),",
+          1
+        ]
+      ],
+      "pathPattern": "^/static/v[0-9]+/js/2141\\.56dd7643\\.js(?:\\?.*)?$",
+      "helper": "cards"
+    },
+    {
+      "kind": "js",
+      "op": "replaceGroup",
+      "requires": [
+        "'VodVerticalItem'",
+        "['pI']",
+        "webpackChunkmovie"
+      ],
+      "pairs": [
+        [
+          "['pI'])(_0x95f75c['list'],",
+          "['pI'])(__forAdmKKCleanV2(_0x95f75c['list']),",
+          1
+        ]
+      ],
+      "pathPattern": "^/static/v[0-9]+/js/8762\\.90854c16\\.js(?:\\?.*)?$",
+      "helper": "cards"
+    },
+    {
+      "kind": "js",
+      "op": "replaceGroup",
+      "requires": [
+        "'VodVerticalItem'",
+        "['pI']",
+        "webpackChunkmovie"
+      ],
+      "pairs": [
+        [
+          "['pI'])(_0x62ea5d['list'],",
+          "['pI'])(__forAdmKKCleanV2(_0x62ea5d['list']),",
+          1
+        ]
+      ],
+      "pathPattern": "^/static/v[0-9]+/js/2963\\.384b0331\\.js(?:\\?.*)?$",
+      "helper": "cards"
+    },
+    {
+      "kind": "js",
+      "op": "replaceGroup",
+      "requires": [
+        "'VodVerticalItem'",
+        "['pI']",
+        "webpackChunkmovie"
+      ],
+      "pairs": [
+        [
+          "['pI'])(_0x58806a['list'],",
+          "['pI'])(__forAdmKKCleanV2(_0x58806a['list']),",
+          1
+        ]
+      ],
+      "pathPattern": "^/static/v[0-9]+/js/4493\\.8e9a083c\\.js(?:\\?.*)?$",
+      "helper": "cards"
+    },
+    {
+      "kind": "js",
+      "op": "replaceGroup",
+      "requires": [
+        "'VodVerticalItem'",
+        "['pI']",
+        "webpackChunkmovie"
+      ],
+      "pairs": [
+        [
+          "['pI'])(_0x474918['list'],",
+          "['pI'])(__forAdmKKCleanV2(_0x474918['list']),",
+          1
+        ]
+      ],
+      "pathPattern": "^/static/v[0-9]+/js/8513\\.a9dab546\\.js(?:\\?.*)?$",
+      "helper": "cards"
+    },
+    {
+      "kind": "js",
+      "op": "replaceGroup",
+      "requires": [
+        "/app/announcements",
+        "/v2/config/units.capi",
+        "0x3e71:function",
+        "getCacheUrl"
+      ],
+      "pairs": [
+        [
+          "'so':function(){return _0x700533;}",
+          "'so':function(){return function(){return Promise.resolve({data:[]});};}",
+          1
+        ]
+      ],
+      "pathPattern": "^/static/v[0-9]+/js/3602\\.0d968e38\\.js(?:\\?.*)?$"
+    },
+    {
+      "kind": "js",
+      "op": "replaceGroup",
+      "requires": [
+        "/app/announcements",
+        "/v2/config/units.capi",
+        "0x3e71:function",
+        "getCacheUrl"
+      ],
+      "pairs": [
+        [
+          "'so':function(){return _0x11dfa9;}",
+          "'so':function(){return function(){return Promise.resolve({data:[]});};}",
+          1
+        ]
+      ],
+      "pathPattern": "^/static/v[0-9]+/js/8806\\.391ace46\\.js(?:\\?.*)?$"
+    },
+    {
+      "kind": "js",
+      "op": "replaceGroup",
+      "requires": [
+        "/app/announcements",
+        "/v2/config/units.capi",
+        "0x3e71:function",
+        "getCacheUrl"
+      ],
+      "pairs": [
+        [
+          "'so':function(){return _0x3e1b80;}",
+          "'so':function(){return function(){return Promise.resolve({data:[]});};}",
+          1
+        ]
+      ],
+      "pathPattern": "^/static/v[0-9]+/js/1946\\.17b4563e\\.js(?:\\?.*)?$"
+    },
+    {
+      "kind": "js",
+      "op": "replaceGroup",
+      "requires": [
+        "/app/announcements",
+        "/v2/config/units.capi",
+        "0x3e71:function",
+        "getCacheUrl"
+      ],
+      "pairs": [
+        [
+          "'so':function(){return _0x3002c5;}",
+          "'so':function(){return function(){return Promise.resolve({data:[]});};}",
+          1
+        ]
+      ],
+      "pathPattern": "^/static/v[0-9]+/js/9197\\.c83bb9ce\\.js(?:\\?.*)?$"
+    },
+    {
+      "kind": "js",
+      "op": "replaceGroup",
+      "requires": [
+        "/app/announcements",
+        "/v2/config/units.capi",
+        "0x3e71:function",
+        "getCacheUrl"
+      ],
+      "pairs": [
+        [
+          "'so':function(){return _0x1b039c;}",
+          "'so':function(){return function(){return Promise.resolve({data:[]});};}",
+          1
+        ]
+      ],
+      "pathPattern": "^/static/v[0-9]+/js/5230\\.885b575e\\.js(?:\\?.*)?$"
+    },
+    {
+      "kind": "js",
+      "op": "replaceGroup",
+      "requires": [
+        "/app/announcements",
+        "/v2/config/units.capi",
+        "0x3e71:function",
+        "getCacheUrl"
+      ],
+      "pairs": [
+        [
+          "'so':function(){return _0x31e7e5;}",
+          "'so':function(){return function(){return Promise.resolve({data:[]});};}",
+          1
+        ]
+      ],
+      "pathPattern": "^/static/v[0-9]+/js/9693\\.9f88ee7c\\.js(?:\\?.*)?$"
+    },
+    {
+      "kind": "js",
+      "op": "replaceGroup",
+      "requires": [
+        "/app/announcements",
+        "/v2/config/units.capi",
+        "0x3e71:function",
+        "getCacheUrl"
+      ],
+      "pairs": [
+        [
+          "'so':function(){return _0x1cc766;}",
+          "'so':function(){return function(){return Promise.resolve({data:[]});};}",
+          1
+        ]
+      ],
+      "pathPattern": "^/static/v[0-9]+/js/3819\\.ac7d6bc8\\.js(?:\\?.*)?$"
+    },
+    {
+      "kind": "js",
+      "op": "replaceGroup",
+      "requires": [
+        "'VodEntra'",
+        "['pI']",
+        "webpackChunkmovie"
+      ],
+      "pairs": [
+        [
+          "['pI'])(_0x128fed['selectedItem']['items'],",
+          "['pI'])(__forAdmKKCleanV2(_0x128fed['selectedItem']['items']),",
+          1
+        ]
+      ],
+      "pathPattern": "^/static/v[0-9]+/js/1575\\.0158c87d\\.js(?:\\?.*)?$",
+      "helper": "cards"
+    },
+    {
+      "kind": "js",
+      "op": "replaceGroup",
+      "requires": [
+        "'VodEntra'",
+        "['pI']",
+        "webpackChunkmovie"
+      ],
+      "pairs": [
+        [
+          "['pI'])(_0x2251a3['dataSource']['data'],",
+          "['pI'])(__forAdmKKCleanV2(_0x2251a3['dataSource']['data']),",
+          1
+        ]
+      ],
+      "pathPattern": "^/static/v[0-9]+/js/9165\\.a9b61592\\.js(?:\\?.*)?$",
+      "helper": "cards"
+    },
+    {
+      "kind": "js",
+      "op": "replaceGroup",
+      "requires": [
+        "['ads']['find']",
+        "getAdvertiseById",
+        "player"
+      ],
+      "pairs": [
+        [
+          "_0x1b4ef7=(_0x306f2b,_0x218805)=>{if(!_0x218805)return;const _0x2f2873=_0x218805['ads']['find'](_0x4ac793=>_0x4ac793['id']==_0x306f2b);if(_0x2f2873){const _0x20a88f=_0x1c9d37['getAdvertiseById'](_0x2f2873['id']);_0x20a88f&&(_0x2f2873['items']=_0x20a88f['items']);}return _0x2f2873&&_0x2f2873['items']&&_0x2f2873['items']['length']>0x0?_0x2f2873:void 0x0;}",
+          "_0x1b4ef7=(_0x306f2b,_0x218805)=>{return void 0x0;}",
+          1
+        ]
+      ],
+      "pathPattern": "^/static/v[0-9]+/js/4755\\.dd4c38f9\\.js(?:\\?.*)?$"
+    },
+    {
+      "kind": "js",
+      "op": "replaceGroup",
+      "requires": [
+        "'ShortsSwiperSlideADItem'",
+        "['pI']",
+        "webpackChunkmovie"
+      ],
+      "pairs": [
+        [
+          "'data-source':_0x187d58['collections'],",
+          "'data-source':__forAdmKKCleanV2(_0x187d58['collections']),",
+          1
+        ]
+      ],
+      "pathPattern": "^/static/v[0-9]+/js/3602\\.0d968e38\\.js(?:\\?.*)?$",
+      "helper": "cards"
+    },
+    {
+      "kind": "js",
+      "op": "replaceGroup",
+      "requires": [
+        "['ads']['find']",
+        "getAdvertiseById",
+        "player"
+      ],
+      "pairs": [
+        [
+          "_0x380151=()=>{if(!_0x225488['detail']||!_0x225488['detail']['ads'])return;const _0x682906=_0x225488['detail']['ads']['find'](_0x3610aa=>_0x3610aa['id']==_0x2d5885['BA']['VOD_START']);if(_0x682906){const _0xeaae29=_0x5384fe['getAdvertiseById'](_0x682906['id']);_0xeaae29&&(_0x682906['items']=_0xeaae29['items']);}return _0x682906&&_0x682906['items']&&_0x682906['items']['length']>0x0?_0x682906:void 0x0;}",
+          "_0x380151=()=>{return void 0x0;}",
+          1
+        ]
+      ],
+      "pathPattern": "^/static/v[0-9]+/js/493\\.4d5d142d\\.js(?:\\?.*)?$"
+    },
+    {
+      "kind": "js",
+      "op": "replaceGroup",
+      "requires": [
+        "POSTING_TYPE",
+        "arrangedItems",
+        "getItemStyle",
+        "webpackChunkmovie"
+      ],
+      "pairs": [
+        [
+          "for(const _0x5b79c2 of _0x59d605['items'])",
+          "for(const _0x5b79c2 of __forAdmKKCleanV2(_0x59d605['items']))",
+          1
+        ]
+      ],
+      "pathPattern": "^/static/v[0-9]+/js/6523\\.1a400ee3\\.js(?:\\?.*)?$",
+      "helper": "cards"
+    },
+    {
+      "kind": "js",
+      "op": "replaceGroup",
+      "requires": [
+        "'VodVerticalItem'",
+        "['pI']",
+        "webpackChunkmovie"
+      ],
+      "pairs": [
+        [
+          "['pI'])(_0x5b9fbc['dataSource']['trailer']['data'],",
+          "['pI'])(__forAdmKKCleanV2(_0x5b9fbc['dataSource']['trailer']['data']),",
+          1
+        ]
+      ],
+      "pathPattern": "^/static/v[0-9]+/js/1358\\.33b77eb5\\.js(?:\\?.*)?$",
+      "helper": "cards"
+    },
+    {
+      "kind": "js",
+      "op": "replaceGroup",
+      "requires": [
+        "'VodVerticalItem'",
+        "['pI']",
+        "webpackChunkmovie"
+      ],
+      "pairs": [
+        [
+          "['pI'])(_0x192bf0['dataSource']['data'],",
+          "['pI'])(__forAdmKKCleanV2(_0x192bf0['dataSource']['data']),",
+          1
+        ]
+      ],
+      "pathPattern": "^/static/v[0-9]+/js/1575\\.0158c87d\\.js(?:\\?.*)?$",
+      "helper": "cards"
+    },
+    {
+      "kind": "js",
+      "op": "replaceGroup",
+      "requires": [
+        "'VodVerticalItem'",
+        "['pI']",
+        "webpackChunkmovie"
+      ],
+      "pairs": [
+        [
+          "['pI'])(_0x5cf4b7['dataSource']['data'],",
+          "['pI'])(__forAdmKKCleanV2(_0x5cf4b7['dataSource']['data']),",
+          1
+        ]
+      ],
+      "pathPattern": "^/static/v[0-9]+/js/816\\.f693229f\\.js(?:\\?.*)?$",
+      "helper": "cards"
+    },
+    {
+      "kind": "js",
+      "op": "replaceGroup",
+      "requires": [
+        "'VodVerticalItem'",
+        "['pI']",
+        "webpackChunkmovie"
+      ],
+      "pairs": [
+        [
+          "['pI'])(_0x208edd['recoArticles'],",
+          "['pI'])(__forAdmKKCleanV2(_0x208edd['recoArticles']),",
+          1
+        ]
+      ],
+      "pathPattern": "^/static/v[0-9]+/js/1239\\.79927d61\\.js(?:\\?.*)?$",
+      "helper": "cards"
+    },
+    {
+      "kind": "js",
+      "op": "replaceGroup",
+      "requires": [
+        "'VodVerticalItem'",
+        "['pI']",
+        "webpackChunkmovie"
+      ],
+      "pairs": [
+        [
+          "['pI'])(_0x5402be['recoArticles'],",
+          "['pI'])(__forAdmKKCleanV2(_0x5402be['recoArticles']),",
+          1
+        ]
+      ],
+      "pathPattern": "^/static/v[0-9]+/js/7735\\.e2c9afe2\\.js(?:\\?.*)?$",
+      "helper": "cards"
+    },
+    {
+      "kind": "js",
+      "op": "replaceGroup",
+      "requires": [
+        "'VodEntra'",
+        "['banners']",
+        "['blocks']",
+        "['pI']",
+        "webpackChunkmovie"
+      ],
+      "pairs": [
+        [
+          "_0x2315e5['dataSource']['banners']['data']['length']>0x0",
+          "__forAdmKKCleanV2(_0x2315e5['dataSource']['banners'])['data']['length']>0x0",
+          1
+        ]
+      ],
+      "pathPattern": "^/static/v[0-9]+/js/9165\\.a9b61592\\.js(?:\\?.*)?$",
+      "helper": "cards"
     }
   ],
   "jsHelpers": {
