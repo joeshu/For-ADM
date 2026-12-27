@@ -218,12 +218,6 @@
       "type": "script"
     },
     {
-      "key": "joeshu.hawk.damahou",
-      "name": "[影] 大马猴（PY）",
-      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/damahou.py",
-      "type": "script"
-    },
-    {
       "key": "joeshu.hawk.dianyingtiantang",
       "name": "[影] 电影天堂（PY）",
       "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/dianyingtiantang.py",
@@ -531,12 +525,6 @@
       "key": "joeshu.hawk.dmghg",
       "name": "[漫] 动漫共和国（PY）",
       "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/dmghg.py",
-      "type": "script"
-    },
-    {
-      "key": "joeshu.hawk.hetun",
-      "name": "[4] 河豚（PY）",
-      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/hetun.py",
       "type": "script"
     },
     {

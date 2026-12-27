@@ -1,12 +1,12 @@
 {
   "name": "For-ADM CCTVHost 影视资源合集 · 分类视图",
   "base": "For-ADM.json",
-  "total": 131,
+  "total": 129,
   "groups": [
     {
       "group": "综合影视",
       "sub": "",
-      "count": 75,
+      "count": 74,
       "sites": [
         {
           "key": "joeshu.hawk.1234yingshi",
@@ -35,10 +35,6 @@
         {
           "key": "joeshu.hawk.daishuyingshi",
           "name": "袋鼠影视（PY）"
-        },
-        {
-          "key": "joeshu.hawk.damahou",
-          "name": "大马猴（PY）"
         },
         {
           "key": "joeshu.dyls",
@@ -530,12 +526,8 @@
     {
       "group": "综合影视",
       "sub": "4K",
-      "count": 14,
+      "count": 13,
       "sites": [
-        {
-          "key": "joeshu.hawk.hetun",
-          "name": "河豚（PY）"
-        },
         {
           "key": "joeshu.hawk.juzhi",
           "name": "橘汁（PY）"
