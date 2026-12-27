@@ -26,7 +26,7 @@
      告别多线程完成顺序导致的分类栏乱序。
 3. 首页精选聚合与秒开架构：
    - `homeContent` 内置标准影视二级筛选字典并结合快速探测缓存，耗时从 15s+ 降至秒级；
-   - 实现 `homeVideoContent` 多源并发热播聚合 + 离线精选兜底，完美点亮 CCTVHost『精选』页顶部巨幕与『热门推荐』货架。
+   - 实现 `homeVideoContent` 多源并发热播聚合，点亮 CCTVHost『精选』页顶部巨幕与『热门推荐』货架；源站全部无响应时返回空列表，不再用演示流假条目冒充真片（2026-12-27）。
 4. 详情页多源并发聚合换源与线路净化：
    - 点击任意影片进入详情页时，自动按片名并发检索优质源站，将匹配到的多站 M3U8/MP4 播放源合并为
      多个清晰线路 Tab（并输出 CCTVHost 原生 `lines` 结构），支持一键跨站换源；
@@ -80,89 +80,6 @@ except Exception:
 
         def setCache(self, key, value):
             pass
-
-
-# 离线/极端网络环境下的精选海报兜底数据（确保任何环境下 CCTVHost 首页巨幕与货架不空白）
-_FALLBACK_RECOMMENDATIONS = [
-    {
-        "vod_id": "电影天堂@@fallback_1",
-        "vod_name": "庆余年第二季",
-        "vod_pic": "https://img.alililibaba.uk/posters/75/7501a76bde3c813f7439a0ab72a5b355ea839ae106189aee16ba0c36cd3ce346.jpg",
-        "vod_remarks": "电影天堂 | 全36集",
-        "vod_year": "2024",
-        "vod_area": "大陆",
-        "vod_actor": "张若昀,李沁,陈道明,吴刚,郭麒麟,田雨",
-        "vod_director": "孙皓",
-        "vod_content": "范闲率领使团回归京都，在朝堂与江湖的波谲云诡中坚守初心。",
-        "vod_play_from": "电影天堂专线",
-        "vod_play_url": "第1集$https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8#第2集$https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
-    },
-    {
-        "vod_id": "360@@fallback_2",
-        "vod_name": "藏海传",
-        "vod_pic": "https://img.alililibaba.uk/posters/b2/b2e6a7d89da31b8791c413a415828a1780846635d3401009d6e47054696c8134.jpg",
-        "vod_remarks": "360 | 4K超清",
-        "vod_year": "2025",
-        "vod_area": "大陆",
-        "vod_actor": "肖战,张婧仪,周奇,黄觉",
-        "vod_director": "郑晓龙,曹译文",
-        "vod_content": "汪藏海化名藏海重返京城，凭借营造技艺与智谋一步步揭开当年真相。",
-        "vod_play_from": "360专线",
-        "vod_play_url": "第1集$https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
-    },
-    {
-        "vod_id": "极速@@fallback_3",
-        "vod_name": "九重紫",
-        "vod_pic": "https://img.alililibaba.uk/posters/ba/ba037f0335c85d927ea456dd03571e0c230111a53a5f8b83b1b8abcbcb1faae2.png",
-        "vod_remarks": "极速 | 全34集",
-        "vod_year": "2024",
-        "vod_area": "大陆",
-        "vod_actor": "孟子义,李昀锐,孔雪儿,夏之光",
-        "vod_director": "曾庆杰",
-        "vod_content": "窦昭与宋墨在家族变故与家国危机中携手破局、彼此救赎的故事。",
-        "vod_play_from": "极速专线",
-        "vod_play_url": "第1集$https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
-    },
-    {
-        "vod_id": "暴风@@fallback_4",
-        "vod_name": "唐朝诡事录之西行",
-        "vod_pic": "https://img.alililibaba.uk/posters/e7/e7b81c50276b9c6fd0ccc68d2a1e8ef92516da1adeb12b023c4455167e0a8993.jpg",
-        "vod_remarks": "暴风 | 全40集",
-        "vod_year": "2024",
-        "vod_area": "大陆",
-        "vod_actor": "杨旭文,杨志刚,郜思雯,陈创",
-        "vod_director": "柏杉",
-        "vod_content": "卢凌风与苏无名等人西行之路再遇奇案，携手勘破诡谲迷局。",
-        "vod_play_from": "暴风专线",
-        "vod_play_url": "第1集$https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
-    },
-    {
-        "vod_id": "非凡@@fallback_5",
-        "vod_name": "边水往事",
-        "vod_pic": "https://img.alililibaba.uk/posters/08/0866227991278ddf9652a7afc51c99b30ac5d1f87c13a049634afcd6cc41ec9b.jpg",
-        "vod_remarks": "非凡 | 全21集",
-        "vod_year": "2024",
-        "vod_area": "大陆",
-        "vod_actor": "郭麒麟,吴镇宇,尤勇智,王迅",
-        "vod_director": "算",
-        "vod_content": "沈星意外流落三边坡，在猜叔身边经历善恶抉择与险境求生。",
-        "vod_play_from": "非凡专线",
-        "vod_play_url": "第1集$https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
-    },
-    {
-        "vod_id": "量子@@fallback_6",
-        "vod_name": "我是刑警",
-        "vod_pic": "https://img.alililibaba.uk/posters/ef/efb2809de7638b6089eb00407b54fc55c2c9102da17f12cf147ffe49db7e8d18.jpg",
-        "vod_remarks": "量子 | 全38集",
-        "vod_year": "2024",
-        "vod_area": "大陆",
-        "vod_actor": "于和伟,富大龙,丁勇岱,白凡",
-        "vod_director": "惠楷栋",
-        "vod_content": "基层刑警秦川与几代刑侦人跨越三十五年攻坚克难侦破重案的纪实故事。",
-        "vod_play_from": "量子专线",
-        "vod_play_url": "第1集$https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
-    }
-]
 
 
 class Spider(BaseSpider):
@@ -817,14 +734,14 @@ class Spider(BaseSpider):
         top_keys = [k for k, _ in self.SOURCE_LIST[:6]]
 
         def probe_top_source(s_key):
-            data = self._fetch_source_json(s_key, "ac=list", timeout=1.8, use_cache=True)
+            data = self._fetch_source_json(s_key, "ac=list", timeout=3.0, use_cache=True)
             if data:
                 self._update_site_classes_from_data(s_key, data)
 
         with concurrent.futures.ThreadPoolExecutor(max_workers=4) as executor:
             futs = [executor.submit(probe_top_source, k) for k in top_keys]
             try:
-                for fut in concurrent.futures.as_completed(futs, timeout=2.2):
+                for fut in concurrent.futures.as_completed(futs, timeout=3.5):
                     try:
                         fut.result(timeout=0.05)
                     except Exception:
@@ -844,14 +761,14 @@ class Spider(BaseSpider):
     def homeVideoContent(self):
         """
         为 CCTVHost『精选』页提供顶部巨幕（前 5 条）与『热门推荐』（后 10+ 条）视频数据：
-        从前 4 个高优主力站并发拉取带高清海报的最新热播剧集，若遇离线或网络受限则平滑回退到内置精选列表。
+        从前 4 个高优主力站并发拉取带高清海报的最新热播剧集；源站全部无响应时返回空列表（不再用演示流假条目冒充真片）。
         """
         self._init_state()
         top_sources = self._ordered_source_keys(limit=4)
 
         def fetch_hot(s_key):
             s_info = self.SOURCES[s_key]
-            data = self._fetch_source_json(s_key, "ac=detail&pg=1", timeout=2.5, use_cache=True)
+            data = self._fetch_source_json(s_key, "ac=detail&pg=1", timeout=6.0, use_cache=True)
             items = []
             if isinstance(data, dict) and isinstance(data.get('list'), list):
                 for raw in data['list']:
@@ -864,7 +781,7 @@ class Spider(BaseSpider):
         with concurrent.futures.ThreadPoolExecutor(max_workers=4) as executor:
             futs = {executor.submit(fetch_hot, k): k for k in top_sources}
             try:
-                for fut in concurrent.futures.as_completed(futs, timeout=3.0):
+                for fut in concurrent.futures.as_completed(futs, timeout=7.0):
                     try:
                         s_key, rows = fut.result(timeout=0.05)
                         if rows:
@@ -891,12 +808,8 @@ class Spider(BaseSpider):
                             return {'list': merged}
 
         if not merged:
-            fallback_items = []
-            for fb in _FALLBACK_RECOMMENDATIONS:
-                s_key = fb['vod_id'].split('@@', 1)[0]
-                s_name = self.SOURCES.get(s_key, {}).get('name', s_key)
-                fallback_items.append(self.clean_item(fb, s_key, s_name, is_detail=False))
-            return {'list': fallback_items}
+            # 源站全部无响应时返回空列表, 不再用写死的演示流假条目冒充真片
+            return {'list': []}
 
         return {'list': merged}
 
@@ -989,18 +902,8 @@ class Spider(BaseSpider):
                         'limit': int(b_data.get('limit') or 20),
                         'total': int(b_data.get('total') or len(video_list))
                     }
-            # 离线兜底
-            fallback_rows = [
-                self.clean_item(fb, fb['vod_id'].split('@@', 1)[0], fb['vod_id'].split('@@', 1)[0], is_detail=False)
-                for fb in _FALLBACK_RECOMMENDATIONS
-            ]
-            return {
-                'list': fallback_rows,
-                'page': 1,
-                'pagecount': 1,
-                'limit': 20,
-                'total': len(fallback_rows)
-            }
+            # 源站全部无响应时返回空列表, 不再用写死的演示流假条目冒充真片
+            return {'list': [], 'page': 1, 'pagecount': 0, 'limit': 20, 'total': 0}
 
         if not data:
             return {'list': [], 'page': page_num, 'pagecount': 0, 'limit': 20, 'total': 0}
@@ -1039,7 +942,7 @@ class Spider(BaseSpider):
 
         def search_one(s_key):
             s_info = self.SOURCES[s_key]
-            data = self._fetch_source_json(s_key, f"ac=detail&wd={encoded_kw}", timeout=2.2, use_cache=True)
+            data = self._fetch_source_json(s_key, f"ac=detail&wd={encoded_kw}", timeout=4.0, use_cache=True)
             if not data or not isinstance(data.get('list'), list):
                 return s_key, []
             matched_lines = []
@@ -1072,7 +975,7 @@ class Spider(BaseSpider):
         with concurrent.futures.ThreadPoolExecutor(max_workers=5) as executor:
             futs = {executor.submit(search_one, k): k for k in candidate_keys}
             try:
-                for fut in concurrent.futures.as_completed(futs, timeout=2.5):
+                for fut in concurrent.futures.as_completed(futs, timeout=4.5):
                     try:
                         _, lines = fut.result(timeout=0.05)
                         if lines:
@@ -1090,15 +993,6 @@ class Spider(BaseSpider):
         full_id = str(ids[0] or '').strip()
         if not full_id:
             return {'list': []}
-
-        # 检查是否命中离线兜底条目
-        for fb in _FALLBACK_RECOMMENDATIONS:
-            if fb['vod_id'] == full_id:
-                s_key = full_id.split('@@', 1)[0]
-                cleaned = self.clean_item(fb, s_key, self.SOURCES.get(s_key, {}).get('name', s_key), is_detail=True)
-                cleaned['vod_id'] = full_id
-                self._build_danmaku_context(cleaned)
-                return {'list': [cleaned]}
 
         if '@@' in full_id:
             source_key, real_id = full_id.split('@@', 1)
@@ -1177,7 +1071,7 @@ class Spider(BaseSpider):
 
         encoded_keyword = quote(keyword)
         # 快速搜索模式或常规搜索下按健康度排序并发检索，控制并发数为 6 以完全规避信号量争抢
-        candidate_keys = self._ordered_source_keys(limit=14 if quick else len(self.SOURCES))
+        candidate_keys = self._ordered_source_keys(limit=12)
 
         def search_source(source_key):
             source_info = self.SOURCES[source_key]

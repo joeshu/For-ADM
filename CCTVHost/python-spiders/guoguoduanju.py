@@ -458,29 +458,36 @@ class Spider(Spider):
 
     def _reorder_lines_by_first_episode(self, groups):
         """按首集存活度重排线路下标: 活(200/206)在前, 未知(403/超时等,
-        可能是本机出口被拦)居中保序, 死(404/410)沉底。并行探活, 总预算 8 秒。
-        没有任何一条线确认活着时返回 None (保持原序)。"""
+        可能是本机出口被拦)居中保序, 死(404/410)沉底。并行探活, 总预算 12 秒。
+        没有任何一条线确认活着时返回 None (保持原序)。
+        2026-12-27 修: 未知结果(超时/403/异常)重试一次——代理抖动时活线
+        一次超时即被判未知、无活线则保持原序，首线仍是死链。"""
         import threading
         results = {}
 
         def probe(idx, url):
             score = 1
-            try:
-                if _HAS_REQUESTS and self.session is not None:
-                    r = self.session.get(url, timeout=5, stream=True)
-                    try:
-                        code = r.status_code
-                    finally:
-                        r.close()
-                else:
-                    resp = self.fetch(url, headers=self.headers)
-                    code = getattr(resp, 'status_code', 0) or 0
-                if code in (200, 206):
-                    score = 0
-                elif code in (404, 410):
-                    score = 2
-            except Exception:
-                score = 1
+            for _attempt in range(2):
+                try:
+                    if _HAS_REQUESTS and self.session is not None:
+                        r = self.session.get(url, timeout=5, stream=True)
+                        try:
+                            code = r.status_code
+                        finally:
+                            r.close()
+                    else:
+                        resp = self.fetch(url, headers=self.headers)
+                        code = getattr(resp, 'status_code', 0) or 0
+                    if code in (200, 206):
+                        score = 0
+                    elif code in (404, 410):
+                        score = 2
+                    else:
+                        score = 1
+                except Exception:
+                    score = 1
+                if score != 1:
+                    break
             results[idx] = score
 
         threads = []
@@ -493,7 +500,7 @@ class Spider(Spider):
             t.daemon = True
             t.start()
             threads.append(t)
-        deadline = time.time() + 8
+        deadline = time.time() + 12
         for t in threads:
             left = deadline - time.time()
             if left <= 0:
