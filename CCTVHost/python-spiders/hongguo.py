@@ -23,7 +23,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit, parse_qs, urlencode
 from urllib.request import Request, build_opener, HTTPCookieProcessor, HTTPRedirectHandler
 
-VERSION = '1.0.5-cctvhost-r10'  # r10: 接受 v1_ 集 ID（详情/播放/试看放行）+ 签名修复（74732 画像 + medusa f21=369）
+VERSION = '1.0.5-cctvhost-r11'  # r11: opt1 下一集后台预取（翻集秒开）+ 单槽守卫 + 异常静默
 ORIGIN = 'https://hongguoduanju.com'
 COMPAT_PATH = '/api/video/protected/fallback-play-info'
 UA_WEB = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
@@ -4116,6 +4116,8 @@ class Spider(object):
         self.cache = self.http.cache
         self.extend = ''
         self._warm_key = object()
+        self._prefetch_lock = threading.Lock()
+        self._prefetch_busy = False
 
     def init(self, extend=''):
         self.extend = extend or ''
@@ -4130,6 +4132,58 @@ class Spider(object):
             self.cache.clear()
         except Exception:
             pass
+
+    def _prefetch_next_episode(self, sid, vid):
+        """opt1: 后台预取下一集播放地址，写入缓存，翻集秒开。单槽守卫，异常静默。"""
+        if not sid or not vid:
+            return
+        with self._prefetch_lock:
+            if self._prefetch_busy:
+                return
+            self._prefetch_busy = True
+        def worker():
+            try:
+                data = self.catalog.detail(sid)
+                episodes = data.get('episodes') or []
+                at = -1
+                for i, ep in enumerate(episodes):
+                    if str(ep.get('id')) == str(vid):
+                        at = i
+                        break
+                if at < 0 or at + 1 >= len(episodes):
+                    return
+                next_ep = episodes[at + 1]
+                next_vid = _episode_id(next_ep.get('id'))
+                if not next_vid or str(next_vid) == str(vid):
+                    return
+                cache_key = ('play', False, sid, next_vid)
+                # 检查是否已缓存且未过期
+                now = self.cache.clock()
+                with self.cache.lock:
+                    self.cache._purge()
+                    if cache_key in self.cache.entries:
+                        _, expiry, _ = self.cache.entries[cache_key]
+                        if expiry > now:
+                            return
+                def resolve():
+                    url, referer, expiry = resolve_signed(sid, next_vid, False,
+                        host_proxy=bool(getattr(self, '_cctvhost_proxy_url', '')))
+                    playback_headers = ({} if url.startswith('cenc://') else
+                        {'User-Agent': UA_WEB, 'Referer': referer, 'Accept': '*/*', 'Accept-Encoding': 'identity'})
+                    result = {'parse': 0, 'url': url, 'header': playback_headers, 'format': 'video/mp4',
+                              'contentType': 'video/mp4', 'status': 200, 'series_id': sid, 'episode_id': next_vid,
+                              'expires_at': expiry, 'source_version': VERSION}
+                    return result
+                ttl = lambda r: max(0, min(10, r.get('expires_at', 0) - time.time() - 2)) if r.get('expires_at') else 0
+                self.cache.load(cache_key, resolve, ttl, wait_timeout=30)
+                _trace('hgtv_prefetch_done', series_id=sid, episode_id=next_vid)
+            except Exception:
+                pass
+            finally:
+                with self._prefetch_lock:
+                    self._prefetch_busy = False
+        t = threading.Thread(target=worker, daemon=True)
+        t.start()
         try:
             _SIGN_CACHE.clear()
         except Exception:
@@ -4362,6 +4416,12 @@ class Spider(object):
             _trace('hgtv_play_resolved', series_id=sid, episode_id=vid, preview=preview,
                    status=200, failure_stage='', error_code='', retryable=False,
                    elapsed_ms=round((time.monotonic() - started) * 1000))
+            # opt1: 播放成功后后台预热下一集
+            if not preview and result.get('url'):
+                try:
+                    self._prefetch_next_episode(sid, vid)
+                except Exception:
+                    pass
             return result
         except Exception as error:
             error = _stage_error(error, 'validate_input' if not _episode_id(vid) else 'playback', 'playback_failed')
