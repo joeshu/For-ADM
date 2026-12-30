@@ -533,13 +533,16 @@ class Spider(SpiderBase):
             fmt = "m3u8" if low.endswith("/") else "mp4"
         return {"parse": 0, "url": url, "format": fmt, "header": hdrs}
 
-    def _relay_safe(self, url):
-        """跳过会 302 到私网/回环地址的 m3u8（宿主安全策略必定拦截）。"""
+    def _relay_safe(self, url, header=None):
+        """跳过 302 到私网/回环地址、以及分片是图片的假 HLS（NBY）。"""
         try:
             p = urllib.parse.urlsplit(url)
+            hdrs = {"User-Agent": "Dart/3.13 (dart:io)"}
+            if isinstance(header, dict):
+                hdrs.update(header)
             if p.scheme != 'http':
                 return True
-            r = self._session.get(url, allow_redirects=False, timeout=6) if self._session else None
+            r = self._session.get(url, headers=hdrs, allow_redirects=False, timeout=6) if self._session else None
             if r is None:
                 return True
             loc = r.headers.get('Location') or ''
@@ -553,6 +556,19 @@ class Spider(SpiderBase):
                 except ValueError:
                     if host.lower() in ('localhost',):
                         return False
+            # 真 HLS 首分片应是 TS/fMP4，不能是 PNG/JPEG 伪装
+            txt = r.text[:4096] if r.status_code < 400 else ''
+            if txt.lstrip().startswith('#EXTM3U'):
+                seg = next((l.strip() for l in txt.splitlines()
+                            if l.strip() and not l.startswith('#') and l.strip().startswith('http')), None)
+                if seg:
+                    s = self._session.get(seg, headers=hdrs, timeout=6, stream=True) if self._session else None
+                    if s is not None:
+                        ct = (s.headers.get('Content-Type') or '').lower()
+                        head = next(s.iter_content(16), b'')
+                        s.close()
+                        if 'image/' in ct or head.startswith((b'\x89PNG', b'\xff\xd8\xff', b'GIF8')):
+                            return False
         except Exception:
             pass
         return True
@@ -573,11 +589,19 @@ class Spider(SpiderBase):
                                     if str(p.get("code")) in _PLAYER_ORDER else 99))
         for p in players:
             got = self._resolve_player(p, idx)
-            if not got or not self._relay_safe(got["url"]):
+            if not got or not self._relay_safe(got["url"], got.get("header")):
                 continue
             # 快速存活检查：4xx/5xx 视为死链，自动换下一条线路
             if self._url_alive(got["url"], got.get("header")):
                 return got
+        # 解析线路全失败时，尝试 parse=1 网页嗅探（qiyi/qq/iqiyi 等官方页）
+        for p in players:
+            eps = [e for e in str(p.get("url") or "").split("#") if e]
+            if idx < 1 or idx > len(eps):
+                continue
+            token = eps[idx - 1].partition("$")[2].strip()
+            if token.startswith(("http://", "https://")):
+                return {"parse": 1, "url": token, "format": "web", "header": ""}
         # 所有线路都失败时返回最后一个结果（保持兼容）
         for p in players:
             got = self._resolve_player(p, idx)
