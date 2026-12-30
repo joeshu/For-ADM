@@ -110,12 +110,6 @@
       "type": "script"
     },
     {
-      "key": "joeshu.hawk.junnian",
-      "name": "[影] 君念影院（PY）",
-      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/junnian.py",
-      "type": "script"
-    },
-    {
       "key": "joeshu.hawk.douhua",
       "name": "[影] 豆花影视（PY）",
       "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/douhua.py",

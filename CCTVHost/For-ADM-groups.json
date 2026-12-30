@@ -1,12 +1,12 @@
 {
   "name": "For-ADM CCTVHost 影视资源合集 · 分类视图",
   "base": "For-ADM.json",
-  "total": 126,
+  "total": 125,
   "groups": [
     {
       "group": "综合影视",
       "sub": "",
-      "count": 72,
+      "count": 71,
       "sites": [
         {
           "key": "joeshu.hawk.1234yingshi",
@@ -99,10 +99,6 @@
         {
           "key": "joeshu.hawk.jinpaiyingyuan",
           "name": "金牌影院（PY）"
-        },
-        {
-          "key": "joeshu.hawk.junnian",
-          "name": "君念影院（PY）"
         },
         {
           "key": "joeshu.hawk.kaiduanyingshi",
