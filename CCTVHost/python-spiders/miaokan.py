@@ -342,6 +342,49 @@ class Spider(Spider):
     #  分类内容
     # ===================================================================
 
+    def _prioritize_playable_videos(self, videos):
+        """把首分片真实可播的影片排到前面。
+        上游部分影片的 xhscdn 分片仅返回 1x1 PNG 占位图，列表页无法预知；
+        对前几部做一次轻量探活（单画质 1080），活片前置，全部超时则保序。"""
+        if not videos:
+            return videos
+        deadline = time.time() + 16
+        live, rest = [], []
+        found = 0
+        try:
+            for v in videos[:6]:
+                if found >= 2 or time.time() > deadline:
+                    break
+                slug = str(v.get('vod_id') or '')
+                if not slug:
+                    rest.append(v)
+                    continue
+                try:
+                    html = self._fetch_html('/play/%s' % slug)
+                    did = re.search(r'dataid="(\d+)"', html)
+                    st = re.search(r'id="nb-st"\s+content="([^"]+)"', html)
+                    ul = re.search(r"userlink:'([^']+)'", html)
+                    if not (did and st):
+                        rest.append(v)
+                        continue
+                    m3u8 = self._extract_m3u8_wasm(
+                        slug, did.group(1), st.group(1), ul.group(1) if ul else '0',
+                        html, qualities=['1080'])
+                    if m3u8:
+                        live.append(v)
+                        found += 1
+                    else:
+                        rest.append(v)
+                except Exception:
+                    rest.append(v)
+            if live:
+                live_ids = {str(v.get('vod_id', '')) for v in live}
+                return [v for v in videos if str(v.get('vod_id', '')) in live_ids] + \
+                       [v for v in videos if str(v.get('vod_id', '')) not in live_ids]
+        except Exception:
+            pass
+        return videos
+
     def categoryContent(self, tid, pg, filter, extend):
         try:
             pg = int(pg or 1)
@@ -381,6 +424,7 @@ class Spider(Spider):
             url = '/filter?' + urlencode(params)
             html = self._fetch_html(url)
             vod_list = self._parse_cards(html)
+            vod_list = self._prioritize_playable_videos(vod_list)
             pagecount = self._parse_pagecount(html)
 
             return {
@@ -865,7 +909,38 @@ class Spider(Spider):
         except Exception:
             return None
 
-    def _extract_m3u8_wasm(self, vod_slug, dataid, nb_st, userlink, html=''):
+    def _m3u8_playable(self, m3u8_url, referer=''):
+        """校验 m3u8 首分片是否为真实媒体。
+        源站部分影片在 xhscdn 上的分片被替换成 1x1 PNG 占位图（FFmpeg 报
+        Invalid data found），仅靠 m3u8 200 无法识别，必须检查首分片魔数。"""
+        try:
+            h = {'User-Agent': self.header['User-Agent'], 'Range': 'bytes=0-127'}
+            if referer:
+                h['Referer'] = referer
+            r = self.fetch(m3u8_url, headers=h, timeout=8)
+            text = r.text if hasattr(r, 'text') else r.content.decode('utf-8', 'ignore')
+            seg = ''
+            for line in text.splitlines():
+                line = line.strip()
+                if line and not line.startswith('#'):
+                    seg = line
+                    break
+            if not seg:
+                return False
+            if not seg.startswith('http'):
+                from urllib.parse import urljoin
+                seg = urljoin(m3u8_url, seg)
+            r2 = self.fetch(seg, headers=h, timeout=8)
+            head = (r2.content if hasattr(r2, 'content') else b'')[:64]
+            if not head or head.lstrip().lower().startswith((b'<!doctype', b'<html', b'<head')):
+                return False
+            if head.startswith(b'\x89PNG\r\n\x1a\n') or head.startswith((b'GIF8', b'\xff\xd8\xff')):
+                return False
+            return True
+        except Exception:
+            return False
+
+    def _extract_m3u8_wasm(self, vod_slug, dataid, nb_st, userlink, html='', qualities=None):
         """
         使用 wasmtime + WASM 提取 m3u8 直链。
         如果 wasmtime 不可用或提取失败，返回 None。
@@ -878,7 +953,7 @@ class Spider(Spider):
                     return None
 
             # 尝试多个画质
-            for quality in ['1080', '720', '540', '360', '']:
+            for quality in (qualities or ['1080', '720', '540', '360', '']):
                 api_url = self._wasm_build_play_url(dataid, vod_slug, quality, userlink, nb_st)
                 if not api_url:
                     continue
@@ -900,8 +975,9 @@ class Spider(Spider):
                     data = json.loads(text)
                     if data.get('code') == 200 and data.get('data', {}).get('quality_urls'):
                         urls = [q for q in data['data']['quality_urls'] if q.get('url') and q['url'] != '1']
-                        if urls:
-                            return urls[0]['url']
+                        for q in urls:
+                            if self._m3u8_playable(q['url'], api_headers['Referer']):
+                                return q['url']
                 except Exception:
                     continue
 

@@ -29,7 +29,7 @@ import json
 import time
 import base64
 
-from urllib.parse import quote, urljoin, unquote
+from urllib.parse import quote, urljoin, unquote, urlparse
 
 # ================================================================================
 # 一、可选依赖探测
@@ -431,6 +431,7 @@ class Spider(Spider):
                     'vod_remarks': self.cleanText(item.get('vod_remarks', '')),
                 })
 
+            videos = self._prioritize_playable_videos(videos)
             result['list'] = videos
             result['pagecount'] = int(resp.get('pagecount', 1) or 1)
             result['limit'] = int(resp.get('limit', len(videos)) or len(videos))
@@ -456,39 +457,112 @@ class Spider(Spider):
         except Exception:
             return ''
 
+    def _url_playable(self, url, timeout=4):
+        """快速判定播放地址是否真有媒体：检查状态码、HTML 页与 m3u8 首分片。"""
+        if not url or not url.startswith('http'):
+            return False
+        try:
+            if getattr(self, '_dead_hosts', None) and urlparse(url).hostname in self._dead_hosts:
+                return False
+        except Exception:
+            pass
+        try:
+            from urllib.parse import urljoin
+            h = dict(self.headers)
+            h['Range'] = 'bytes=0-127'
+            if _HAS_REQUESTS and self.session is not None:
+                r = self.session.get(url, headers=h, timeout=timeout, stream=True)
+            else:
+                r = self.fetch(url, headers=h)
+            try:
+                code = getattr(r, 'status_code', 0) or 0
+                head = (next(r.iter_content(128), b'') if hasattr(r, 'iter_content')
+                        else (r.content or b'')[:128]) if code in (200, 206) else b''
+            finally:
+                r.close()
+            if code not in (200, 206) or not head:
+                return False
+            if head.lstrip().lower().startswith((b'<!doctype', b'<html', b'<head')):
+                return False
+            if head.startswith(b'\x89PNG\r\n\x1a\n'):
+                return False
+            if '.m3u8' in url.split('?')[0].lower() or head.lstrip().startswith(b'#EXTM3U'):
+                seg = ''
+                for line in head.decode('utf-8', 'ignore').splitlines():
+                    line = line.strip()
+                    if line and not line.startswith('#'):
+                        seg = line
+                        break
+                if not seg:
+                    return False
+                seg_url = urljoin(url, seg)
+                if _HAS_REQUESTS and self.session is not None:
+                    r2 = self.session.get(seg_url, headers=h, timeout=timeout, stream=True)
+                else:
+                    r2 = self.fetch(seg_url, headers=h)
+                try:
+                    c2 = getattr(r2, 'status_code', 0) or 0
+                    b2 = (next(r2.iter_content(64), b'') if hasattr(r2, 'iter_content')
+                          else (r2.content or b'')[:64]) if c2 in (200, 206) else b''
+                finally:
+                    r2.close()
+                return (c2 in (200, 206) and bool(b2)
+                        and not b2.lstrip().lower().startswith((b'<!doctype', b'<html', b'<head'))
+                        and not b2.startswith(b'\x89PNG\r\n\x1a\n'))
+            return True
+        except Exception:
+            # 连接超时/TLS/HTTP2 协议错误通常是整站 CDN 故障，
+            # 缓存坏主机避免同页后续影片重复等待。
+            try:
+                host = urlparse(url).hostname
+                if host:
+                    if not hasattr(self, '_dead_hosts'):
+                        self._dead_hosts = set()
+                    self._dead_hosts.add(host)
+            except Exception:
+                pass
+            return False
+
+    def _prioritize_playable_videos(self, videos):
+        """分类列表按首集存活度重排：活片前置，死链-only 影片沉底。"""
+        if not videos:
+            return videos
+        deadline = time.time() + 15
+        live, dead = [], []
+        found = 0
+        for v in videos[:12]:
+            if found >= 2 or time.time() > deadline:
+                break
+            try:
+                resp = self._api_get('vod/player', {'id': str(v.get('vod_id', '')), 'token': ''})
+                info = (resp or {}).get('info', {}) or {}
+                groups = str(info.get('vod_play_url', '')).split('$$$')
+                ok = False
+                for g in groups[:4]:
+                    u = self._first_episode_url(g)
+                    if u and self._url_playable(u, timeout=3):
+                        ok = True
+                        break
+                (live if ok else dead).append(v)
+                if ok:
+                    found += 1
+            except Exception:
+                dead.append(v)
+        if live:
+            live_ids = {str(v.get('vod_id', '')) for v in live}
+            return [v for v in videos if str(v.get('vod_id', '')) in live_ids] + \
+                   [v for v in videos if str(v.get('vod_id', '')) not in live_ids]
+        return videos
+
     def _reorder_lines_by_first_episode(self, groups):
-        """按首集存活度重排线路下标: 活(200/206)在前, 未知(403/超时等,
-        可能是本机出口被拦)居中保序, 死(404/410)沉底。并行探活, 总预算 12 秒。
-        没有任何一条线确认活着时返回 None (保持原序)。
-        2026-12-27 修: 未知结果(超时/403/异常)重试一次——代理抖动时活线
-        一次超时即被判未知、无活线则保持原序，首线仍是死链。"""
+        """按首集存活度重排线路下标: 活(媒体可取)在前, 未知居中, 死沉底。
+        仅看 HTTP 200 会被 404 HTML / PNG 占位图 / m3u8 空分片误导，
+        统一用 _url_playable 验首分片；无活线时返回 None (保持原序)。"""
         import threading
         results = {}
 
         def probe(idx, url):
-            score = 1
-            for _attempt in range(2):
-                try:
-                    if _HAS_REQUESTS and self.session is not None:
-                        r = self.session.get(url, timeout=5, stream=True)
-                        try:
-                            code = r.status_code
-                        finally:
-                            r.close()
-                    else:
-                        resp = self.fetch(url, headers=self.headers)
-                        code = getattr(resp, 'status_code', 0) or 0
-                    if code in (200, 206):
-                        score = 0
-                    elif code in (404, 410):
-                        score = 2
-                    else:
-                        score = 1
-                except Exception:
-                    score = 1
-                if score != 1:
-                    break
-            results[idx] = score
+            results[idx] = 0 if self._url_playable(url, timeout=4) else 1
 
         threads = []
         for idx, grp in enumerate(groups):
@@ -665,6 +739,7 @@ class Spider(Spider):
                     'vod_remarks': self.cleanText(item.get('vod_remarks', '')),
                 })
 
+            videos = self._prioritize_playable_videos(videos)
             result['list'] = videos
             result['pagecount'] = int(resp.get('pagecount', 1) or 1)
             result['limit'] = int(resp.get('limit', len(videos)) or len(videos))

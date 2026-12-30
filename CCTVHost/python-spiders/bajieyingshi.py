@@ -15,7 +15,7 @@ import sys
 import json
 import urllib3
 import concurrent.futures
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 from typing import Dict, List, Any, Optional
 import time
 
@@ -319,6 +319,43 @@ class Spider(_BaseSpider):
             print(f"[homeVideoContent] 获取推荐失败: {e}")
             return {"list": []}
 
+    def _prioritize_playable_videos(self, videos, tid):
+        """分类/搜索列表按首集可播性重排：源站 CDN 已删片的影片（如 fengbao15
+        返回 404 HTML）沉底，确认可播的影片前置，避免首页首条即黑屏。"""
+        if not videos:
+            return videos
+        deadline = time.time() + 18
+        live, dead = [], []
+        found = 0
+        for v in videos[:10]:
+            if found >= 2 or time.time() > deadline:
+                break
+            vid = str(v.get("vod_id") or "")
+            try:
+                payload = {"id": vid, "source": 0, "typeId": tid or "M17", "userId": self.userid}
+                res = self._safe_request(
+                    f"{self.host}/api/v1/app/play/movieDetails", payload=payload,
+                    method="POST", max_retries=1, timeout=5)
+                d = (res or {}).get("data") or {}
+                plist = d.get("moviePlayerList") or []
+                pid = d.get("playerId") or (plist[0].get("id") if plist else 0)
+                ep_id = None
+                el = d.get("episodeList") or []
+                if el:
+                    ep_id = el[0].get("id")
+                url, _p = self._resolve_player_url(vid, pid, 0, ep_id, max_retries=1, timeout=5)
+                ok = bool(url and self._verify_play_url_live(url, timeout=4))
+            except Exception:
+                ok = False
+            (live if ok else dead).append(v)
+            if ok:
+                found += 1
+        if live:
+            live_ids = {str(v.get("vod_id") or "") for v in live}
+            return [v for v in videos if str(v.get("vod_id") or "") in live_ids] + \
+                   [v for v in videos if str(v.get("vod_id") or "") not in live_ids]
+        return videos
+
     def categoryContent(self, tid, pg, filter, extend):
         """
         获取分类内容
@@ -361,6 +398,7 @@ class Spider(_BaseSpider):
                 video_item = self._build_video_item(i, ["area", "year"])
                 videos.append(video_item)
 
+            videos = self._prioritize_playable_videos(videos, tid)
             print(f"[categoryContent] tid={tid}, pg={pg}, 获取到 {len(videos)} 个视频")
             result_data = {"list": videos, "page": pg}
             self._set_cache(cache_key, result_data)
@@ -638,6 +676,14 @@ class Spider(_BaseSpider):
                 pass
             return status, ctype, head
         except Exception:
+            try:
+                host = urlparse(url).hostname
+                if host:
+                    if not hasattr(self, '_dead_hosts'):
+                        self._dead_hosts = set()
+                    self._dead_hosts.add(host)
+            except Exception:
+                pass
             return 0, "", b""
 
     def _verify_play_url_live(self, url, timeout=6):
@@ -646,6 +692,11 @@ class Spider(_BaseSpider):
         404/403 HTML、超时、空响应都判死。"""
         if not url or not url.startswith("http"):
             return False
+        try:
+            if getattr(self, '_dead_hosts', None) and urlparse(url).hostname in self._dead_hosts:
+                return False
+        except Exception:
+            pass
         try:
             from urllib.parse import urljoin
             status, ctype, head = self._head_bytes(url, timeout=timeout)
@@ -678,7 +729,8 @@ class Spider(_BaseSpider):
         except Exception:
             return False
 
-    def _resolve_player_url(self, video_id, player_id, episode_index=None, episode_id=None):
+    def _resolve_player_url(self, video_id, player_id, episode_index=None, episode_id=None,
+                            max_retries=3, timeout=10):
         """对指定播放源取 movieDetails + analysisMovieUrl, 返回 (直链, playerId)。"""
         if episode_id is not None:
             payload = {"episodeId": episode_id, "id": video_id, "playerId": player_id,
@@ -687,7 +739,8 @@ class Spider(_BaseSpider):
             payload = {"episodeIndex": str(max(0, int(episode_index or 0))), "id": int(video_id),
                        "playerId": player_id, "source": 0, "typeId": "M16", "userId": self.userid}
         result = self._safe_request(
-            f"{self.host}/api/v1/app/play/movieDetails", payload=payload, method="POST")
+            f"{self.host}/api/v1/app/play/movieDetails", payload=payload, method="POST",
+            max_retries=max_retries, timeout=timeout)
         if not result:
             return "", player_id
         data = result.get("data", {})
@@ -698,7 +751,7 @@ class Spider(_BaseSpider):
         analysis_result = self._safe_request(
             f"{self.host}/api/v1/app/play/analysisMovieUrl"
             f"?playerUrl={quote(parse_url, safe='')}&playerId={pid}",
-            method="GET")
+            method="GET", max_retries=max_retries, timeout=timeout)
         url = analysis_result.get("data", "") if analysis_result else ""
         return url or "", pid
 

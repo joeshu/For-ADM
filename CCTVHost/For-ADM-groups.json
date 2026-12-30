@@ -1,12 +1,12 @@
 {
   "name": "For-ADM CCTVHost 影视资源合集 · 分类视图",
   "base": "For-ADM.json",
-  "total": 129,
+  "total": 126,
   "groups": [
     {
       "group": "综合影视",
       "sub": "",
-      "count": 74,
+      "count": 72,
       "sites": [
         {
           "key": "joeshu.hawk.1234yingshi",
@@ -75,10 +75,6 @@
         {
           "key": "joeshu.hawk.feikuaitv",
           "name": "飞快TV（PY）"
-        },
-        {
-          "key": "joeshu.hawk.hanxiaoquan",
-          "name": "韩剧（PY）"
         },
         {
           "key": "joeshu.happ",
@@ -183,10 +179,6 @@
         {
           "key": "joeshu.qntv",
           "name": "青柠 TV"
-        },
-        {
-          "key": "joeshu.hawk.shijueyingyuan",
-          "name": "视觉影院（PY）"
         },
         {
           "key": "joeshu.souju",
@@ -332,7 +324,7 @@
     {
       "group": "短剧",
       "sub": "",
-      "count": 20,
+      "count": 19,
       "sites": [
         {
           "key": "joeshu.banri99",
@@ -341,10 +333,6 @@
         {
           "key": "joeshu.hawk.bubuzhuiju",
           "name": "布布追剧（PY）"
-        },
-        {
-          "key": "joeshu.hawk.duanjudaquan",
-          "name": "短剧大全（PY）"
         },
         {
           "key": "joeshu.hawk.guoduo",

@@ -230,12 +230,6 @@
       "type": "script"
     },
     {
-      "key": "joeshu.hawk.duanjudaquan",
-      "name": "[剧] 短剧大全（PY）",
-      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/duanjudaquan.py",
-      "type": "script"
-    },
-    {
       "key": "joeshu.hawk.duboku",
       "name": "[影] 独播库（PY）",
       "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/duboku.py",
@@ -398,12 +392,6 @@
       "type": "script"
     },
     {
-      "key": "joeshu.hawk.shijueyingyuan",
-      "name": "[影] 视觉影院（PY）",
-      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/shijueyingyuan.py",
-      "type": "script"
-    },
-    {
       "key": "joeshu.hawk.tmdbduoxianyingshi",
       "name": "[聚] TMDB多线影视（PY）",
       "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/tmdbduoxianyingshi.py",
@@ -525,12 +513,6 @@
       "key": "joeshu.hawk.dmghg",
       "name": "[漫] 动漫共和国（PY）",
       "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/dmghg.py",
-      "type": "script"
-    },
-    {
-      "key": "joeshu.hawk.hanxiaoquan",
-      "name": "[影] 韩剧（PY）",
-      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/hanxiaoquan.py",
       "type": "script"
     },
     {
