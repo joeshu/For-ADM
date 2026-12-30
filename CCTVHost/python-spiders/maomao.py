@@ -259,7 +259,7 @@ def decrypt_parse_b64(body):
         out += em[j+1:]
     return bytes(out)
 
-_PLAYER_ORDER = ("BBA", "covip", "NBY", "Ace", "bytedance", "mmt", "gf2", "qsvip", "Ksvideo")
+_PLAYER_ORDER = ("BBA", "bytedance", "Ksvideo", "Dong", "Ace", "mgtv", "youku", "mmt", "gf2", "covip", "NBY", "qsvip")
 _FILTER_KEYS = ("class", "area", "lang", "year", "star", "director", "state", "version", "sort", "order")
 
 
@@ -531,7 +531,7 @@ class Spider(SpiderBase):
             fmt = "mp4"
         else:
             fmt = "m3u8" if low.endswith("/") else "mp4"
-        return {"parse": 0, "url": url, "format": fmt, "header": ""}
+        return {"parse": 0, "url": url, "format": fmt, "header": hdrs}
 
     def _relay_safe(self, url):
         """跳过会 302 到私网/回环地址的 m3u8（宿主安全策略必定拦截）。"""
@@ -573,9 +573,38 @@ class Spider(SpiderBase):
                                     if str(p.get("code")) in _PLAYER_ORDER else 99))
         for p in players:
             got = self._resolve_player(p, idx)
-            if got and self._relay_safe(got["url"]):
+            if not got or not self._relay_safe(got["url"]):
+                continue
+            # 快速存活检查：4xx/5xx 视为死链，自动换下一条线路
+            if self._url_alive(got["url"], got.get("header")):
+                return got
+        # 所有线路都失败时返回最后一个结果（保持兼容）
+        for p in players:
+            got = self._resolve_player(p, idx)
+            if got and got.get("url"):
                 return got
         return {"parse": 1, "url": ""}
+
+    def _url_alive(self, url, header=None):
+        """快速 Range 探测 URL 是否可访问（3 秒超时）。"""
+        if not url or not url.startswith("http"):
+            return False
+        hdrs = {"User-Agent": "Dart/3.13 (dart:io)", "Range": "bytes=0-1023"}
+        if isinstance(header, dict):
+            hdrs.update(header)
+        try:
+            if self._session is not None:
+                r = self._session.get(url, headers=hdrs, timeout=3, stream=True, allow_redirects=True)
+            else:
+                req = urllib.request.Request(url, headers=hdrs)
+                r = urllib.request.urlopen(req, timeout=3)
+            code = getattr(r, "status_code", getattr(r, "status", 200))
+            if hasattr(r, "close"):
+                try: r.close()
+                except Exception: pass
+            return code < 400
+        except Exception:
+            return False
 
     def localProxy(self, param):
         return None
