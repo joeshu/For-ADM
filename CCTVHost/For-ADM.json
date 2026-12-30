@@ -184,7 +184,7 @@
     {
       "key": "joeshu.hawk.1234yingshi",
       "name": "[影] 1234影视（PY）",
-      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/1234yingshi.py",
+      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/1234yingshi.py?v=2",
       "type": "script"
     },
     {

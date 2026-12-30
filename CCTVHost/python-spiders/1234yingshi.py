@@ -3,7 +3,7 @@
            https://www.qiushuitv.cn
            https://www.qiushuiying.cn
 由「影视py源生成器」自动生成 2026-09-15 17:53
-站点: https://www.1234sp.cc
+站点: https://www.1234tv.cc（2026-12-31：旧域名 1234sp.cc 301 到 http://www.1234tv.cc，HTTPS→HTTP 降级被宿主拦截，改为直接访问新域名的 HTTPS 入口）
 接口:
 """
 
@@ -28,9 +28,9 @@ except ImportError:
 
 class Spider(_BaseSpider):
     name = "1234影视"
-    base_url = "https://www.1234sp.cc"
-    host = "https://www.1234sp.cc"
-    site_url = "https://www.1234sp.cc"
+    base_url = "https://www.1234tv.cc"
+    host = "https://www.1234tv.cc"
+    site_url = "https://www.1234tv.cc"
     timeout = 18
     UA_MOBILE = (
         "Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) "
