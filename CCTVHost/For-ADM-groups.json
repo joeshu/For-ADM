@@ -1,12 +1,12 @@
 {
   "name": "For-ADM CCTVHost 影视资源合集 · 分类视图",
   "base": "For-ADM.json",
-  "total": 125,
+  "total": 126,
   "groups": [
     {
       "group": "综合影视",
       "sub": "",
-      "count": 71,
+      "count": 72,
       "sites": [
         {
           "key": "joeshu.hawk.1234yingshi",
@@ -291,6 +291,10 @@
         {
           "key": "joeshu.jar.chuyi.moviehunter",
           "name": "[综合影视] 电影猎手（JAR）"
+        },
+        {
+          "key": "joeshu.hawk.maomao",
+          "name": "猫猫影视（PY）"
         }
       ]
     },

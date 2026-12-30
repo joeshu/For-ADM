@@ -794,6 +794,15 @@
       "name": "[原] 大师兄原生（PY）",
       "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/dsxyuansheng.py",
       "type": "script"
+    },
+    {
+      "key": "joeshu.hawk.maomao",
+      "name": "[影] 猫猫影视（PY）",
+      "type": "movie",
+      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/python-spiders/maomao.py",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1
     }
   ]
 }
