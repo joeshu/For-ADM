@@ -396,19 +396,49 @@ class Spider(SpiderBase):
                     d[k] = val
         j = self._call("video_list", d)
         rows = [self._vod_row(v) for v in (j.get("data") or []) if isinstance(v, dict)]
+        try:
+            limit = int(j.get("limit") or len(rows) or 20)
+        except Exception:
+            limit = len(rows) or 20
+        try:
+            total = int(j.get("total") or 0)
+        except Exception:
+            total = 0
+        if not total:
+            try:
+                total = int(j.get("pagecount") or 1) * limit
+            except Exception:
+                total = 0
         return {
             "list": rows,
             "page": j.get("page") or int(pg),
             "pagecount": j.get("pagecount") or 1,
-            "limit": len(rows) or 20,
-            "total": int(j.get("pagecount") or 1) * 20,
+            "limit": limit,
+            "total": total,
         }
 
     def searchContent(self, key, quick=False, pg=1):
         j = self._call("search", {"text": key, "pg": str(pg)})
         d = j.get("data")
         lst = d if isinstance(d, list) else []
-        return {"list": [self._vod_row(v) for v in lst if isinstance(v, dict)]}
+        try:
+            page = int(j.get("page") or int(pg))
+        except Exception:
+            page = int(pg) if str(pg).isdigit() else 1
+        try:
+            pagecount = int(j.get("pagecount") or 1)
+        except Exception:
+            pagecount = 1
+        try:
+            total = int(j.get("total") or 0)
+        except Exception:
+            total = 0
+        try:
+            limit = int(j.get("limit") or len(lst) or 20)
+        except Exception:
+            limit = 20
+        return {"list": [self._vod_row(v) for v in lst if isinstance(v, dict)],
+                "page": page, "pagecount": pagecount, "limit": limit, "total": total}
 
     def _detail(self, vid):
         key = str(vid)
@@ -422,11 +452,25 @@ class Spider(SpiderBase):
             self._details[key] = vi
         return vi
 
+    def _usable_players(self, vi):
+        """有解析接口的线路全收；无解析接口但剧集 token 是官方网页直链的线路也保留（走 parse=1 嗅探）。"""
+        out = []
+        for p in (vi.get("vod_url_with_player") or []):
+            if not (isinstance(p, dict) and p.get("url")):
+                continue
+            eps = [e for e in str(p.get("url") or "").split("#") if e]
+            if not eps:
+                continue
+            if not p.get("parse_api"):
+                if not any(e.partition("$")[2].strip().startswith(("http://", "https://")) for e in eps):
+                    continue
+            out.append(p)
+        return out
+
     def detailContent(self, ids):
         vid = str(ids[0]) if ids else ""
         vi = self._detail(vid)
-        players = [p for p in (vi.get("vod_url_with_player") or [])
-                   if isinstance(p, dict) and p.get("parse_api") and p.get("url")]
+        players = self._usable_players(vi)
         from_names, from_urls = [], []
         for p in players:
             eps = [e for e in str(p.get("url") or "").split("#") if e]
@@ -581,8 +625,7 @@ class Spider(SpiderBase):
         except Exception:
             return {"parse": 1, "url": ""}
         vi = self._detail(vid)
-        players = [p for p in (vi.get("vod_url_with_player") or [])
-                   if isinstance(p, dict) and p.get("parse_api") and p.get("url")]
+        players = self._usable_players(vi)
         wanted = str(flag or "")
         players.sort(key=lambda p: (0 if str(p.get("code")) == wanted else 1,
                                     _PLAYER_ORDER.index(str(p.get("code")))
