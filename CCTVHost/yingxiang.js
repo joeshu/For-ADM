@@ -17,7 +17,7 @@
  *  - 旧站直链多为 403/404（CDN 地域封锁或过期路径），最终播放需 iPhone 实测。
  * 广告卡（/go/ad/）只出现在边栏/热搜，不进入任何列表。 */
 var Source={"id":"yingxiang","name":"映像星球","origin":"https://www.yxxq38.cc","version":"0.2.1"};
-var CCTVHostMetadata={id:'joeshu.'+Source.id,title:Source.name,author:'joeshu',site:Source.origin,version:'0.2.0',requiredVersion:'0.0.1',description:'映像星球 v2 API：公开目录与详情，ticket+resolve 取直链 m3u8。',detailCacheDuration:0,
+var CCTVHostMetadata={id:'joeshu.'+Source.id,title:Source.name,author:'joeshu',site:Source.origin,version:'0.2.1',requiredVersion:'0.0.1',description:'映像星球 v2 API：公开目录与详情，ticket+resolve 取直链 m3u8。',detailCacheDuration:0,
  modules:[
   {id:'home',title:'首页推荐',functionName:'loadHome',cacheDuration:60,params:[]},
   {id:'category',title:'分类片库',functionName:'loadCatalog',cacheDuration:0,params:[{name:'channelId',title:'分类',type:'enumeration',value:'1',enumOptions:[{title:'电影',value:'1'},{title:'电视剧',value:'2'},{title:'综艺',value:'3'},{title:'动漫',value:'4'},{title:'短剧',value:'36'},{title:'纪录片',value:'20'}]},{name:'page',title:'页码',type:'page',value:'1'}]},
@@ -180,6 +180,30 @@ async function loadDetail(link){
   if(!card.episodeItems.length)throw Error('影片详情没有可选分集');
   return card;
 }
+async function siteDirectKind(u){
+  try{
+    var r=await CCTVHttp.get(u,{headers:{'User-Agent':UA,'Referer':Source.origin+'/','Range':'bytes=0-1023'},timeout:12000});
+    var st=Number(r.statusCode||r.status||0);
+    if(st!==200&&st!==206)return '';
+    var ct=String((r.headers&&(r.headers['content-type']||r.headers['Content-Type']))||'').toLowerCase();
+    if(/mpegurl|\.m3u8/.test(ct))return 'hls';
+    if(/^video\//.test(ct)||/octet-stream/.test(ct))return 'mp4';
+    var d=typeof r.data==='string'?r.data:'';
+    if(/^\s*#EXTM3U/.test(d))return 'hls';
+    if(d.indexOf('ftyp')>=0&&d.indexOf('ftyp')<64)return 'mp4';
+    if(typeof Buffer!=='undefined'){
+      var b=d.replace(/\s+/g,'');
+      if(/^[A-Za-z0-9+/]{24}/.test(b)){
+        try{
+          var bin=Buffer.from(b.slice(0,120),'base64').toString('latin1');
+          if(bin.indexOf('ftyp')>=0&&bin.indexOf('ftyp')<64)return 'mp4';
+          if(/^\s*#EXTM3U/.test(bin))return 'hls';
+        }catch(_e){}
+      }
+    }
+  }catch(_){}
+  return '';
+}
 async function resolveResource(p){
   p=p||{};var link=String(p.link||p.id||'');
   var vod=siteQueryValue(link,'vod'),
@@ -196,10 +220,17 @@ async function resolveResource(p){
   var resolved=await sitePostJson(Source.origin+'/api/v2/play/resolve',{token:token});
   var url=resolved&&resolved.play_url?String(resolved.play_url):'';
   if(!url)throw Error('该分集暂无播放地址');
-  if(!/\.(m3u8|mp4)([?#]|$)/i.test(url))throw Error('该线路为第三方视频页面，无直连播放地址，请切换其他线路');
+  if(!/\.(m3u8|mp4)([?#]|$)/i.test(url)){
+    var kind=await siteDirectKind(url);
+    if(!kind){
+      var page=siteSafeURL(url);
+      if(!page)throw Error('该线路为第三方视频页面，无直连播放地址，请切换其他线路');
+      return [{name:line||'播放线路',url:page,playerType:'web',customHeaders:{Referer:Source.origin+'/','User-Agent':UA}}];
+    }
+  }
   var safe=siteSafeURL(url);
   if(!safe)throw Error('播放地址无效');
-  return [{name:line||'播放线路',url:safe,playerType:'app',customHeaders:{Referer:Source.origin+'/'}}];
+  return [{name:line||'播放线路',url:safe,playerType:'app',customHeaders:{Referer:Source.origin+'/','User-Agent':UA}}];
 }
 
 /* CCTVHost CatVod contract. This adapter is intentionally self-contained. */
@@ -309,7 +340,8 @@ async function cctvCatVodPlay(flag,id,vipFlags){
   var result=await resolveResource({link:String(id||'')}),media=Array.isArray(result)?result[0]:result;
   var url=String(media&&media.url||media&&media.playUrl||'');
   if(!/^https?:\/\//i.test(url))throw new Error('站点没有返回可播放的视频地址');
-  return {parse:0,url:url,header:media.customHeaders||media.headers||media.header||{}};
+  var web=String(media&&media.playerType||'')==='web';
+  return {parse:web?1:0,jx:web?1:0,url:url,header:media.customHeaders||media.headers||media.header||{}};
 }
 module.exports={
   home:async function(filter){return cctvCatVodHome();},
