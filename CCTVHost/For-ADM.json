@@ -642,6 +642,12 @@
       "jar": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/jar/chuyi-1214.jar;md5;0af9a49351b087e671e6726f7e7f9fa4"
     },
     {
+      "key": "joeshu.huangguo",
+      "name": "[剧] Huangguo",
+      "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/huangguo.js",
+      "type": "script"
+    },
+    {
       "key": "joeshu.tangxin",
       "name": "[成] 糖心Vlog",
       "api": "https://raw.githubusercontent.com/joeshu/For-ADM/data/CCTVHost/tangxin.js?v=1",
